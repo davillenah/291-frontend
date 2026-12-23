@@ -1,14 +1,18 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Me, NavItem, Norms, Page, Shell, State, useApi, useI18n } from "@epc/ui";
-import Overview from "./features/overview/Overview";
-import Plugins from "./features/plugins/Plugins";
-import Skills from "./features/skills/Skills";
-import Rules from "./features/rules/Rules";
-import Checker from "./features/checker/Checker";
-import ProjectFiles from "./features/project-files/ProjectFiles";
-import Planning from "./features/planning/Planning";
-import Identity from "./features/identity/Identity";
+
+// Each console screen is its own chunk: the first load fetches only the screen the admin opens.
+const Overview = lazy(() => import("./features/overview/Overview"));
+const Plugins = lazy(() => import("./features/plugins/Plugins"));
+const Skills = lazy(() => import("./features/skills/Skills"));
+const Rules = lazy(() => import("./features/rules/Rules"));
+const Checker = lazy(() => import("./features/checker/Checker"));
+const ProjectFiles = lazy(() => import("./features/project-files/ProjectFiles"));
+const Planning = lazy(() => import("./features/planning/Planning"));
+const Identity = lazy(() => import("./features/identity/Identity"));
+const Layers = lazy(() => import("./features/layers/Layers"));
+const Solutions = lazy(() => import("./features/solutions/Solutions"));
 
 const NAV: NavItem[] = [
   { to: "/", key: "nav.dashboard", icon: "◈", end: true },
@@ -19,6 +23,8 @@ const NAV: NavItem[] = [
   { to: "/planning", key: "nav.planning", icon: "▥" },
   { to: "/files", key: "nav.projects", icon: "▤" },
   { to: "/identity", key: "nav.identity", icon: "☺" },
+  { to: "/layers", key: "nav.layers", icon: "▦" },
+  { to: "/solutions", key: "nav.solutions", icon: "⚙" },
   { to: "/norms", key: "nav.norms", icon: "§" },
 ];
 const REVIEWER_NAV: NavItem[] = [{ to: "/norms", key: "nav.norms", icon: "§" }];
@@ -43,6 +49,7 @@ export default function App() {
       ) : !admin ? (
         <Page title={t("console.denied.title")} help={t("console.denied.help")}>{customer && me.data?.app_url ? <a className="btn" href={me.data.app_url}>{t("console.denied.go")}</a> : null}</Page>
       ) : (
+        <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/plugins" element={<Plugins />} />
@@ -52,9 +59,12 @@ export default function App() {
           <Route path="/planning" element={<Planning />} />
           <Route path="/files" element={<ProjectFiles />} />
           <Route path="/identity" element={<Identity />} />
+          <Route path="/layers" element={<Layers />} />
+          <Route path="/solutions" element={<Solutions />} />
           <Route path="/norms" element={<Norms />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       )}
     </Shell>
   );

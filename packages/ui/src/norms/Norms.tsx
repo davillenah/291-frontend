@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { ApiError, NormPoint, NormPointRow, NormUnit, api, useApi } from "../api";
+import { ApiError, JSON_HEADERS, NormPoint, NormPointRow, NormUnit, api, useApi } from "../api";
 import { Badge, Page, State } from "../components";
 import { useI18n } from "../i18n";
 
-const json = { "Content-Type": "application/json" };
 const STATUS_TONE: Record<string, "ok" | "bad" | "warn" | undefined> = { approved: "ok", rejected: "bad", stale: "warn", pending: undefined };
 
 function errorText(x: unknown): string {
@@ -87,6 +86,9 @@ function toDraft(p: NormPoint): Draft {
     return { tema: v.tema, regla: v.regla, tipo: v.tipo, aplica_a: (v.aplica_a ?? []).join(", "), parametros: JSON.stringify(v.parametros ?? {}, null, 1),
              norma: v.fuente?.norma ?? "", edicion: v.fuente?.edicion ?? "", clausula: v.fuente?.clausula ?? "", pagina_impresa: String(v.fuente?.pagina_impresa ?? "") };
   }
+  if (p.kind === "lighting_rule") {
+    return { summary: v.summary ?? "", value: v.value === null || v.value === undefined ? "" : String(v.value), unit: v.unit ?? "lx", plane: v.plane ?? "", clause: v.clause ?? "" };
+  }
   if (p.kind === "criterion") {
     return { label_es: v.label.es, label_en: v.label.en, unit: v.unit ?? "", default: String(v.default), options: (v.options ?? []).join(", "), min: String(v.min ?? ""), max: String(v.max ?? "") };
   }
@@ -106,6 +108,9 @@ function toPatch(p: NormPoint, d: Draft, o: Draft): Record<string, unknown> {
     for (const k of ["norma", "edicion", "clausula"]) if (changed(k)) f[k] = d[k];
     if (changed("pagina_impresa")) f.pagina_impresa = Number(d.pagina_impresa);
     if (Object.keys(f).length) patch.fuente = f;
+  } else if (p.kind === "lighting_rule") {
+    for (const k of ["summary", "unit", "plane", "clause"]) if (changed(k)) patch[k] = d[k];
+    if (changed("value")) patch.value = Number(d.value);
   } else if (p.kind === "criterion") {
     if (changed("label_es") || changed("label_en")) patch.label = { es: d.label_es, en: d.label_en };
     if (changed("unit")) patch.unit = d.unit;
@@ -137,7 +142,7 @@ function PointEditor({ unitId, pointKey, onChanged, onClose }: { unitId: string;
   const done = (text: string) => { setMsg({ ok: true, text }); setNote(""); setRev((n) => n + 1); onChanged(); };
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); done(ok); } catch (x) { setMsg({ ok: false, text: x instanceof Error && !(x instanceof ApiError) ? x.message : errorText(x) }); } };
   const dirty = JSON.stringify(draft) !== JSON.stringify(orig);
-  const save = (approve: boolean) => run(() => api(path, { method: "PUT", headers: json, body: JSON.stringify({ patch: toPatch(p, draft, orig), note, approve }) }), approve ? t("norms.savedApproved") : t("norms.saved"));
+  const save = (approve: boolean) => run(() => api(path, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ patch: toPatch(p, draft, orig), note, approve }) }), approve ? t("norms.savedApproved") : t("norms.saved"));
   const field = (k: string, label: string, wide = false, area = false, mono = false) => (
     <label className="field" style={wide ? { gridColumn: "1 / -1" } : undefined}>
       <span>{label}</span>
@@ -162,6 +167,12 @@ function PointEditor({ unitId, pointKey, onChanged, onClose }: { unitId: string;
           {field("norma", t("norms.f.standard"))}{field("edicion", t("norms.f.edition"))}{field("clausula", t("norms.f.clause"))}{field("pagina_impresa", t("norms.f.page"))}
           {field("parametros", t("norms.f.params"), true, true, true)}
         </>)}
+        {p.kind === "lighting_rule" && (<>
+          {field("summary", t("norms.f.summary"), true, true)}
+          {field("value", t("norms.f.level"))}
+          <label className="field"><span>{t("norms.f.unit")}</span><select value={draft.unit} onChange={(e) => set("unit", e.target.value)}>{["lx", "ratio"].map((x) => <option key={x}>{x}</option>)}</select></label>
+          {field("plane", t("norms.f.plane"))}{field("clause", t("norms.f.clause"))}
+        </>)}
         {p.kind === "criterion" && (<>
           {field("label_es", t("norms.f.labelEs"), true)}{field("label_en", t("norms.f.labelEn"), true)}
           {field("default", t("norms.f.default"))}{field("unit", t("norms.f.unit"))}
@@ -176,8 +187,8 @@ function PointEditor({ unitId, pointKey, onChanged, onClose }: { unitId: string;
       <div className="row" style={{ marginTop: 10 }}>
         {dirty && <button onClick={() => save(false)}>{t("norms.save")}</button>}
         {dirty ? <button className="primary" onClick={() => save(true)}>{t("norms.saveApprove")}</button>
-               : <button className="primary" onClick={() => run(() => api(`${path}/approve`, { method: "POST", headers: json, body: JSON.stringify({ note }) }), t("norms.approvedOk"))}>{t("norms.approve")}</button>}
-        <button onClick={() => note.trim() ? run(() => api(`${path}/reject`, { method: "POST", headers: json, body: JSON.stringify({ note }) }), t("norms.rejectedOk")) : setMsg({ ok: false, text: t("norms.needNote") })}>{t("norms.reject")}</button>
+               : <button className="primary" onClick={() => run(() => api(`${path}/approve`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ note }) }), t("norms.approvedOk"))}>{t("norms.approve")}</button>}
+        <button onClick={() => note.trim() ? run(() => api(`${path}/reject`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ note }) }), t("norms.rejectedOk")) : setMsg({ ok: false, text: t("norms.needNote") })}>{t("norms.reject")}</button>
       </div>
       {msg && <div className={"alert " + (msg.ok ? "ok" : "bad")} style={{ marginTop: 10 }}>{msg.text}</div>}
 

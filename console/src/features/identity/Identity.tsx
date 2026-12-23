@@ -1,11 +1,6 @@
 import { FormEvent, useState } from "react";
-import { ApiError, AuditEvent, Page, Project, State, StaffOrg, StaffUser, api, useApi, useI18n } from "@epc/ui";
+import { api, AuditEvent, errorText, JSON_HEADERS, Page, Project, StaffOrg, StaffUser, State, useApi, useI18n } from "@epc/ui";
 
-const json = { "Content-Type": "application/json" };
-
-function errorText(x: unknown): string {
-  return x instanceof ApiError ? Object.values(x.fieldErrors).join(", ") || String(x.status) : "error";
-}
 
 interface Created { org: StaffOrg; invitation: { email: string; url: string } }
 
@@ -30,7 +25,7 @@ export default function Identity() {
           <h2 style={{ marginTop: 0 }}>{t("ident.orgs")}</h2>
           {!orgs.data ? <State loading={orgs.loading} error={orgs.error} /> : orgs.data.length === 0 ? <div className="state">{t("ident.noOrgs")}</div> : (
             <table>
-              <thead><tr><th>{t("ident.name")}</th><th>{t("ident.kind")}</th><th>{t("ident.seats")}</th><th>{t("ident.members")}</th><th>{t("ident.status")}</th><th /></tr></thead>
+              <thead><tr><th>{t("ident.name")}</th><th>{t("ident.kind")}</th><th>{t("ident.seats")}</th><th>{t("ident.members")}</th><th>{t("ident.validation")}</th><th>{t("ident.status")}</th><th /></tr></thead>
               <tbody>{orgs.data.map((o) => <OrgRow key={o.slug + o.seats + o.kind} o={o} act={act} />)}</tbody>
             </table>
           )}
@@ -48,9 +43,9 @@ export default function Identity() {
                     <td className="small">{u.organizations.map((o) => `${o.name} (${o.role})`).join(", ")}{(u.platform_role === "inspector" || u.platform_role === "auditor") && orgs.data && <Assignments user={u} orgs={orgs.data} act={act} />}</td>
                     <td><span className={"badge " + (u.active ? "ok" : "bad")}>{t(u.active ? "org.active" : "org.inactive")}</span></td>
                     <td style={{ whiteSpace: "nowrap" }}>
-                      <button onClick={() => act(() => api(`/identity/users/${u.id}`, { method: "PATCH", headers: json, body: JSON.stringify({ active: !u.active }) }))}>{t(u.active ? "ident.disable" : "ident.enable")}</button>{" "}
-                      {(u.platform_role === "admin" || u.platform_role === "user") && <button onClick={() => act(() => api(`/identity/users/${u.id}`, { method: "PATCH", headers: json, body: JSON.stringify({ platform_role: u.platform_role === "admin" ? "user" : "admin" }) }))}>{t(u.platform_role === "admin" ? "ident.removeStaff" : "ident.makeStaff")}</button>}{" "}
-                      <button onClick={() => { const pw = window.prompt(t("ident.pwPrompt")); if (pw) act(async () => { await api(`/identity/users/${u.id}/password`, { method: "PUT", headers: json, body: JSON.stringify({ password: pw }) }); window.alert(t("ident.pwDone")); }); }}>{t("ident.setPw")}</button>
+                      <button onClick={() => act(() => api(`/identity/users/${u.id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ active: !u.active }) }))}>{t(u.active ? "ident.disable" : "ident.enable")}</button>{" "}
+                      {(u.platform_role === "admin" || u.platform_role === "user") && <button onClick={() => act(() => api(`/identity/users/${u.id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ platform_role: u.platform_role === "admin" ? "user" : "admin" }) }))}>{t(u.platform_role === "admin" ? "ident.removeStaff" : "ident.makeStaff")}</button>}{" "}
+                      <button onClick={() => { const pw = window.prompt(t("ident.pwPrompt")); if (pw) act(async () => { await api(`/identity/users/${u.id}/password`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ password: pw }) }); window.alert(t("ident.pwDone")); }); }}>{t("ident.setPw")}</button>
                     </td>
                   </tr>
                 ))}
@@ -68,7 +63,7 @@ export default function Identity() {
                   <tr key={p.id}>
                     <td className="mono">{p.id} <span className="muted">· {p.name}</span></td>
                     <td>
-                      <select value={p.org || ""} onChange={(e) => act(() => api(`/projects/${p.id}/org`, { method: "PUT", headers: json, body: JSON.stringify({ org: e.target.value }) }))}>
+                      <select value={p.org || ""} onChange={(e) => act(() => api(`/projects/${p.id}/org`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ org: e.target.value }) }))}>
                         <option value="">{t("ident.unassigned")}</option>
                         {orgs.data!.map((o) => <option key={o.slug} value={o.slug}>{o.name}</option>)}
                       </select>
@@ -87,8 +82,14 @@ export default function Identity() {
 function OrgRow({ o, act }: { o: StaffOrg; act: (fn: () => Promise<unknown>) => void }) {
   const { t } = useI18n();
   const [seats, setSeats] = useState(String(o.seats));
-  const patch = (body: object) => act(() => api(`/identity/orgs/${o.slug}`, { method: "PATCH", headers: json, body: JSON.stringify(body) }));
+  const [note, setNote] = useState(o.validation_note);
+  const [open, setOpen] = useState(o.validation === "pending");                  // a registration waiting for the team opens by itself
+  const patch = (body: object) => act(() => api(`/identity/orgs/${o.slug}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) }));
+  const decide = (validation: string) => patch({ validation, validation_note: note });
+  const a = o.address;
+  const detail = o.kind === "company" && !!o.tax_id;
   return (
+    <>
     <tr>
       <td>{o.name} <span className="muted small mono">{o.slug}</span></td>
       <td>{t(o.kind === "company" ? "auth.company" : "auth.individual")}</td>
@@ -99,9 +100,30 @@ function OrgRow({ o, act }: { o: StaffOrg; act: (fn: () => Promise<unknown>) => 
         ) : 1}
       </td>
       <td>{o.members}</td>
+      <td><span className={"badge " + (o.validation === "validated" ? "ok" : o.validation === "pending" ? "warn" : "bad")}>{t(("ident.val." + o.validation) as never)}</span>{" "}
+        {detail && <button className="linkbtn" onClick={() => setOpen(!open)}>{t("ident.fiscal")}</button>}</td>
       <td><span className={"badge " + (o.active ? "ok" : "bad")}>{t(o.active ? "ident.activeState" : "ident.suspended")}</span></td>
       <td><button onClick={() => patch({ active: !o.active })}>{t(o.active ? "ident.suspend" : "ident.reactivate")}</button></td>
     </tr>
+    {detail && open && (
+      <tr>
+        <td colSpan={7}>
+          <div className="row small" style={{ flexWrap: "wrap", gap: 16 }}>
+            <span><b>{o.country}</b> · <span className="mono">{o.tax_id}</span></span>
+            <span>{[`${a.street ?? ""} ${a.number ?? ""}`.trim(), a.locality, a.region, a.postal_code].filter(Boolean).join(", ")}</span>
+            <span>{o.contact_email}</span>
+            <span className="muted">{o.registered_by}</span>
+          </div>
+          <div className="row" style={{ marginTop: 8, flexWrap: "wrap" }}>
+            <input value={note} placeholder={t("ident.valNote")} onChange={(e) => setNote(e.target.value)} style={{ minWidth: 280 }} />
+            {o.validation !== "validated" && <button className="primary" onClick={() => decide("validated")}>{t("ident.validate")}</button>}
+            {o.validation !== "rejected" && <button onClick={() => decide("rejected")}>{t("ident.reject")}</button>}
+            {o.validation !== "pending" && <button onClick={() => decide("pending")}>{t("ident.revalidate")}</button>}
+          </div>
+        </td>
+      </tr>
+    )}
+    </>
   );
 }
 
@@ -116,7 +138,7 @@ function NewOrg({ onDone }: { onDone: () => void }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      setRes(await api<Created>("/identity/orgs", { method: "POST", headers: json, body: JSON.stringify({ name, kind, seats: kind === "company" ? Number(seats) : 1, owner_email: email }) }));
+      setRes(await api<Created>("/identity/orgs", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ name, kind, seats: kind === "company" ? Number(seats) : 1, owner_email: email }) }));
       setName(""); setEmail(""); setErr(""); onDone();
     } catch (x) { setErr(errorText(x)); }
   };
@@ -159,7 +181,7 @@ function NewAccount({ onDone }: { onDone: () => void }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await api("/identity/users", { method: "POST", headers: json, body: JSON.stringify({ email, name, password, platform_role: role }) });
+      await api("/identity/users", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ email, name, password, platform_role: role }) });
       setEmail(""); setName(""); setPassword(""); setMsg({ ok: true, text: t("ident.accountCreated") }); onDone();
     } catch (x) { setMsg({ ok: false, text: errorText(x) }); }
   };
@@ -194,7 +216,7 @@ function Assignments({ user, orgs, act }: { user: StaffUser; orgs: StaffOrg[]; a
         <div className="card" style={{ marginTop: 6 }}>
           {orgs.map((o) => <label key={o.slug} className="small" style={{ display: "block" }}><input type="checkbox" checked={sel.has(o.slug)} onChange={() => toggle(o.slug)} /> {o.name}</label>)}
           <div className="row" style={{ marginTop: 6 }}>
-            <button className="primary" onClick={() => { act(() => api(`/identity/users/${user.id}/assignments`, { method: "PUT", headers: json, body: JSON.stringify({ orgs: [...sel] }) })); setOpen(false); }}>{t("ident.save")}</button>
+            <button className="primary" onClick={() => { act(() => api(`/identity/users/${user.id}/assignments`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ orgs: [...sel] }) })); setOpen(false); }}>{t("ident.save")}</button>
           </div>
         </div>
       )}

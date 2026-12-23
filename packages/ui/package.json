@@ -1,7 +1,7 @@
 {
   "name": "@epc/ui",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
@@ -11,6 +11,6 @@
   },
   "peerDependencies": {
     "react": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^7.18.8"
   }
 }

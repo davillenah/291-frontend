@@ -1,0 +1,17 @@
+# The screens, over the API of 291-backend (start its infra/compose stack first).
+name: epc-291-frontend
+
+services:
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "8080:8080"     # customer app
+      - "127.0.0.1:8081:8081"     # console (local only)
+    networks: [api]
+
+networks:
+  api:
+    name: epc-291_default
+    external: true

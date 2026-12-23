@@ -1,0 +1,115 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "@epc/ui";
+import Harness from "./Harness";
+
+const SCHEMA = { type: "object", required: ["boards", "main_simultaneity"], properties: { main_simultaneity: { type: "number" }, boards: { type: "array", items: { type: "object", required: ["id"], properties: { id: { type: "string" }, note: { type: "string" } } } } } };
+let last: unknown, state: string, put: { status: number; body: unknown };
+const sent: { method: string; url: string; body: any }[] = [];
+
+const reply = (body: unknown, status = 200) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
+beforeEach(() => {
+  sent.length = 0;
+  last = { ok: false, at: "2026-12-23T10:00:00", detail: "load-schedule.main_simultaneity: expected a number, got None" };
+  state = "not_calculated";
+  put = { status: 200, body: { version: "v2", data: { boards: [{ id: "TG", note: null }], main_simultaneity: 0.8 }, missing: [], schema: SCHEMA } };
+  vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method) sent.push({ method: init.method, url, body: init.body ? JSON.parse(String(init.body)) : null });
+    if (init?.method === "PUT") return reply(put.body, put.status);
+    if (url.endsWith("/publish")) return reply({ written: ["02_Editables/01_Memorias/A.docx"], kept: ["02_Editables/01_Memorias/B.docx"], problems: [] });
+    if (init?.method === "POST") return reply({ ok: true });
+    if (url.includes("/missing")) return reply({ total: 1, modules: { "load-schedule": 1 }, inputs: ["design-basis", "load-schedule"] });
+    if (url.includes("/results/")) return reply({ module: "load-schedule", results: {}, report: "# Memoria de cargas\n\n![Plano](assets/a.svg)" });
+    if (url.includes("/results")) return reply({ state, modules: state === "not_calculated" ? [] : [{ module: "load-schedule", warnings: ["Aviso uno"], open: [], report: true, calculated: "" }], documents: [] });
+    if (url.includes("/inputs/")) return reply({ version: "v1", data: { boards: [{ id: "TG", note: null }], main_simultaneity: null }, missing: ["main_simultaneity"], schema: SCHEMA });
+    return reply({ single_folder: true, disciplines: [{ discipline: "low-voltage", state, modules: 27, missing: 1, last_run: last }], available: ["hvac"], in_view: [{ name: "02_Editables", total: 1, files: [{ path: "02_Editables/01_Memorias/A.docx", bytes: 3 }] }] });
+  }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+const show = (canWrite = true) => render(<I18nProvider><Harness client="ACME" code="P-1" sub="" onSub={() => undefined} canWrite={canWrite} /></I18nProvider>);
+
+describe("the calculations of a project", () => {
+  it("says in words what stopped the calculation, and takes to that value to complete it", async () => {
+    show();
+    fireEvent.click(await screen.findByText("Ir a ese dato"));
+    const field = await screen.findByLabelText("Simultaneidad general");
+    fireEvent.change(field, { target: { value: "0," } });
+    expect((field as HTMLInputElement).value).toBe("0,");
+    fireEvent.change(field, { target: { value: "0,8" } });
+    fireEvent.click(screen.getByText("Guardar datos"));
+    expect(await screen.findByText("Datos guardados.")).toBeTruthy();
+    expect(sent[0]).toEqual({ method: "PUT", url: "/api/projects/ACME/P-1/harness/low-voltage/inputs/load-schedule", body: { version: "v1", data: { boards: [{ id: "TG", note: null }], main_simultaneity: 0.8 } } });
+  });
+
+  it("tells apart what has no value from what is still to be filled in", async () => {
+    put = { ...put, status: 422, body: { detail: { errors: { "boards[0].id": "too short" } } } };
+    show();
+    fireEvent.click(await screen.findByText("Cuadro de cargas"));
+    await screen.findByLabelText("Simultaneidad general");
+    fireEvent.click(screen.getByText("Agregar"));
+    fireEvent.click(screen.getByLabelText("Dejar sin valor: Identificación"));
+    fireEvent.click(screen.getByText("Guardar datos"));
+    expect(await screen.findByText("too short")).toBeTruthy();                    // beside its field
+    expect(sent[0].body.data.boards).toEqual([{ id: "TG", note: null }, { id: "", note: null }]);
+  });
+
+  it("does not send what is not a number", async () => {
+    show();
+    fireEvent.click(await screen.findByText("Cuadro de cargas"));
+    fireEvent.change(await screen.findByLabelText("Simultaneidad general"), { target: { value: "mucho" } });
+    fireEvent.click(screen.getByText("Guardar datos"));
+    expect(screen.getByText("Escribe un número.")).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+
+  it("does not overwrite what someone else changed: it says so and offers to load it again", async () => {
+    put = { status: 409, body: { detail: { errors: { version: "these inputs changed" } } } };
+    show();
+    fireEvent.click(await screen.findByText("Cuadro de cargas"));
+    fireEvent.change(await screen.findByLabelText("Simultaneidad general"), { target: { value: "1" } });
+    fireEvent.click(screen.getByText("Guardar datos"));
+    expect(await screen.findByText(/otra persona cambió estos datos/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Volver a cargar"));
+    await waitFor(() => expect((screen.getByLabelText("Simultaneidad general") as HTMLInputElement).value).toBe(""));
+  });
+
+  it("asks before leaving data that were not saved", async () => {
+    const ask = vi.fn(() => false);
+    vi.stubGlobal("confirm", ask);
+    show();
+    fireEvent.click(await screen.findByText("Cuadro de cargas"));
+    fireEvent.change(await screen.findByLabelText("Simultaneidad general"), { target: { value: "1" } });
+    fireEvent.click(screen.getByText("Bases de diseño"));
+    fireEvent.click(screen.getByText("Calcular"));
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect((screen.getByLabelText("Simultaneidad general") as HTMLInputElement).value).toBe("1");
+    expect(sent).toEqual([]);
+  });
+
+  it("calculates without asking outside services unless it is allowed", async () => {
+    show();
+    fireEvent.click(await screen.findByText("Calcular"));
+    await waitFor(() => expect(sent[0]?.body).toEqual({ offline: true }));
+  });
+
+  it("shows the results and the memo, and publishes saying what it left as it was", async () => {
+    state = "issuable"; last = { ok: true, at: "2026-12-23T10:00:00", detail: "" };
+    show();
+    expect(await screen.findByText("Listo para emitir")).toBeTruthy();
+    expect(await screen.findByText("Aviso uno")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ver memoria"));
+    expect(await screen.findByText("Memoria de cargas")).toBeTruthy();
+    expect(screen.queryByText(/assets/)).toBeNull();
+    fireEvent.click(screen.getByText("Publicar documentos"));
+    expect(await screen.findByText(/Documentos publicados: 1/)).toBeTruthy();
+    expect(screen.getByText(/B\.docx/)).toBeTruthy();
+    expect(screen.getByText("01_Memorias / A.docx").getAttribute("href")).toBe("/api/projects/ACME/P-1/harness/file?path=02_Editables%2F01_Memorias%2FA.docx");
+  });
+
+  it("only reads when the person cannot write", async () => {
+    show(false);
+    fireEvent.click(await screen.findByText("Cuadro de cargas"));
+    expect((await screen.findByLabelText("Simultaneidad general") as HTMLInputElement).readOnly).toBe(true);
+    for (const gone of ["Calcular", "Guardar datos", "Agregar", "Iniciar"]) expect(screen.queryByText(gone)).toBeNull();
+  });
+});

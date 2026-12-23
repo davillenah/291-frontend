@@ -1,97 +1,49 @@
 import { useState } from "react";
-import DesignCriteria from "./DesignCriteria";
-import SldInput from "./SldInput";
-import Issuing from "./Issuing";
-import { Badge, EngFile, EngOverview, EngText, Key, State, useApi, useI18n } from "@epc/ui";
+import Layout from "./Layout";
+import Documents, { DocTree, PANELS, destination, useDocuments } from "./Documents";
+import { FileView } from "./EngineeringFiles";
+import { isEditableSld } from "./SldEditor";
+import MemoDoc, { MemoKind } from "./MemoDoc";
+import { BoardRow, DeliverableItem, EngFile, Key, useI18n } from "@epc/ui";
 
-/** Engineering workspace of a project: SVG diagrams (single-line, multi-line, drawings) and lists/notes as text. Engineer/admin only. */
-export default function Engineering({ client, code, onOpenDeliverables }: { client: string; code: string; onOpenDeliverables: () => void }) {
+type Sub = "documents" | "layout";
+const SUBS: Sub[] = ["documents", "layout"];
+
+/** Engineering workspace of a project, in two columns: the work area in the middle (the editor of the document chosen, or the canvas of a plan) and at the right the disciplines, each one a part that opens with its documents inside
+ *  (by system and by group); the plans are documents like the others: a click on one opens its canvas. Everything is in the documents: no side with tools. Engineer/admin only. */
+export default function Engineering({ client, code, disciplines, onOpenTeam, sub: subParam, onSub, canWrite }: { client: string; code: string; disciplines: string[]; onOpenTeam: () => void; sub: string; onSub: (x: string) => void; canWrite: boolean }) {
   const { t } = useI18n();
-  const [sub, setSub] = useState<"files" | "sld" | "criteria" | "issue">("files");
+  const [picked, setPicked] = useState("");
+  const [pickedDoc, setPickedDoc] = useState("");
+  const [pickedItem, setPickedItem] = useState<DeliverableItem | null>(null);          // the document chosen, as it was in the list (it may be of another discipline than the one the list was read for a moment ago)
+  const [file, setFile] = useState<EngFile | null>(null);          // a diagram the platform generated, open in the middle
+  const [focused, setFocused] = useState(false);          // the diagram takes the whole window: the sides are put away
+  const [memo, setMemo] = useState<{ board: BoardRow; kind: MemoKind } | null>(null);          // the memo (or summary) of a board, open in the middle
+  const [rev, setRev] = useState(0);
+  const shown = disciplines.includes("architecture") ? disciplines : ["architecture", ...disciplines];          // Architecture is always the first: its plan is the one every other discipline draws over
+  const disc = shown.includes(picked) ? picked : disciplines.includes("electrical") ? "electrical" : shown[0] ?? "electrical";
+  const panel = (PANELS as readonly string[]).includes(subParam) ? subParam : "";
+  const sub: Sub = (SUBS as string[]).includes(subParam) ? (subParam as Sub) : "documents";
+  const docs = useDocuments(client, code, disc, rev);
+  const inDocs = sub === "documents" && !panel;
+  const current = docs.rows.find((x) => x.id === pickedDoc) ?? (pickedItem && pickedItem.id === pickedDoc && pickedItem.discipline === disc ? pickedItem : undefined) ?? (inDocs && !pickedDoc ? docs.rows[0] : undefined);
+  const tool = docs.known.find((k) => k.key === current?.doc)?.tool ?? "";
+  const wide = sub === "layout";          // the canvas of the plans takes the whole middle
   return (
-    <>
-      <div className="subtabs" role="tablist">
-        {(["files", "sld", "criteria", "issue"] as const).map((x) => (
-          <button key={x} role="tab" aria-selected={sub === x} className={sub === x ? "on" : ""} onClick={() => setSub(x)}>{t(("eng.sub." + x) as Key)}</button>
-        ))}
-      </div>
-      {sub === "files" && <Files client={client} code={code} />}
-      {sub === "sld" && <SldInput client={client} code={code} onOpenFiles={() => setSub("files")} />}
-      {sub === "criteria" && <DesignCriteria client={client} code={code} />}
-      {sub === "issue" && <Issuing client={client} code={code} onOpenDeliverables={onOpenDeliverables} />}
-    </>
-  );
-}
-
-function Files({ client, code }: { client: string; code: string }) {
-  const { t } = useI18n();
-  const base = `/projects/${client}/${code}/engineering`;
-  const ov = useApi<EngOverview>(base);
-  const [sel, setSel] = useState<EngFile | null>(null);
-  if (!ov.data) return <State loading={ov.loading} error={ov.error} />;
-  const all = [...ov.data.diagrams, ...ov.data.documents];
-  if (all.length === 0) return <div className="state">{t("eng.empty")}</div>;
-  const current = sel ?? ov.data.diagrams[0] ?? ov.data.documents[0];
-
-  const item = (f: EngFile) => (
-    <button key={f.path} className={current.path === f.path ? "on" : ""} onClick={() => setSel(f)} title={f.path}>
-      <span>{f.name}<br /><small className="muted">{f.discipline}</small></span>
-      <Badge>{t(("eng.k." + f.kind) as Key)}</Badge>
-    </button>
-  );
-  return (
-    <>
-      <p className="muted small">{t("eng.internal")}</p>
-      <div className="eng">
-        <div className="card eng-list">
-          {ov.data.diagrams.length > 0 && <h3>{t("eng.diagrams")}</h3>}
-          {ov.data.diagrams.map(item)}
-          {ov.data.documents.length > 0 && <h3>{t("eng.documents")}</h3>}
-          {ov.data.documents.map(item)}
-        </div>
-        <div className="card">
-          <div className="muted small" style={{ marginBottom: 8 }}>{current.discipline} / {current.package} / <span className="mono">{current.name}{current.ext}</span></div>
-          {current.what === "diagram" ? <SvgView base={base} f={current} /> : <TextView base={base} f={current} />}
-        </div>
-      </div>
-    </>
-  );
-}
-
-function SvgView({ base, f }: { base: string; f: EngFile }) {
-  const { t } = useI18n();
-  const [zoom, setZoom] = useState(0);                       // 0 = fit to width
-  const src = `/api${base}/svg?path=${encodeURIComponent(f.path)}`;
-  return (
-    <>
-      <div className="row" style={{ marginBottom: 8 }}>
-        <button onClick={() => setZoom((z) => (z || 100) + 25)}>{t("eng.zoomIn")}</button>
-        <button onClick={() => setZoom((z) => Math.max(25, (z || 100) - 25))}>{t("eng.zoomOut")}</button>
-        <button onClick={() => setZoom(0)}>{t("eng.fit")}</button>
-      </div>
-      <div className="eng-view">
-        <img key={f.path} src={src} alt={f.name} style={zoom ? { width: `${zoom}%` } : { width: "100%", maxWidth: "100%" }} />
-      </div>
-    </>
-  );
-}
-
-function TextView({ base, f }: { base: string; f: EngFile }) {
-  const { t } = useI18n();
-  const r = useApi<EngText>(`${base}/text?path=${encodeURIComponent(f.path)}`);
-  if (!r.data) return <State loading={r.loading} error={r.error} />;
-  const d = r.data;
-  const table = (rows: string[][]) => (
-    <div className="eng-view" style={{ background: "var(--panel)" }}>
-      <table className="eng-table"><tbody>{rows.map((row, i) => <tr key={i}>{row.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>
+    <div className={"eng3" + (focused && file && isEditableSld(file) ? " focus" : "")}>
+      <main className={"engmain" + (wide ? " wide" : "")}>
+        {sub === "documents" && memo && !panel && <div className="docedit"><MemoDoc key={memo.board.id + memo.kind} client={client} code={code} board={memo.board} kind={memo.kind} canWrite={canWrite} /></div>}
+        {sub === "documents" && file && !memo && !panel && <div className={"docedit" + (isEditableSld(file) ? " fill" : "")}><FileView client={client} code={code} f={file} canWrite={canWrite} focused={focused} onFocus={setFocused} /></div>}
+        {sub === "documents" && !(memo && !panel) && !(file && !panel) && <div className="docedit"><Documents client={client} code={code} discipline={disc} canWrite={canWrite} item={current} tool={tool} panel={panel} onPanel={(p) => onSub(p || "documents")} onOpenTeam={onOpenTeam} onChanged={() => setRev((r) => r + 1)} onOpenDoc={(key) => { const x = docs.rows.find((r) => r.doc === key); if (x) { setPickedDoc(x.id); onSub("documents"); } }} onWork={(x) => onSub(x)} /></div>}
+        {sub === "layout" && <Layout client={client} code={code} canWrite={canWrite} projectDiscipline={disc} projectDisciplines={shown} startLevel={pickedItem?.level} />}
+      </main>
+      <aside className="engdocs" aria-label={t("eng.sub.documents")}>
+        <h4>{t("eng.sub.documents")}</h4>
+        <DocTree client={client} code={code} disciplines={shown} rev={rev} active={disc} onOpen={(d) => setPicked(d)} current={file || memo ? undefined : current?.id} currentFile={file?.path} currentMemo={memo ? memo.board.id + memo.kind : undefined}
+          onPick={(d, x, known) => { setPicked(d); setFile(null); setMemo(null); setPickedItem(x); setPickedDoc(x.id); onSub(destination(x, known)); }}
+          onPickFile={(d, f) => { setPicked(d); setMemo(null); setFile(f); onSub("documents"); }}
+          onPickMemo={(d, board, kind) => { setPicked(d); setFile(null); setMemo({ board, kind }); onSub("documents"); }} />
+      </aside>
     </div>
-  );
-  return (
-    <>
-      {d.format === "text" && <pre className="eng-text eng-view" style={{ background: "var(--panel)" }}>{d.text}</pre>}
-      {d.format === "table" && table(d.rows)}
-      {d.format === "sheets" && Object.entries(d.sheets).map(([name, rows]) => <div key={name}><b>{name}</b>{table(rows)}</div>)}
-      {d.format !== "sheets" && d.truncated && <p className="muted small">{t("eng.truncated")}</p>}
-    </>
   );
 }

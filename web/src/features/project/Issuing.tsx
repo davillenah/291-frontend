@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { ApiError, Badge, IssuingView, Key, State, api, useApi, useI18n } from "@epc/ui";
+import { api, ApiError, Badge, IssuingView, JSON_HEADERS, Key, State, docName, useApi, useI18n } from "@epc/ui";
 
-const json = { "Content-Type": "application/json" };
 
 /** Issue engineering outputs to the client: prepare a transmittal (stamped DXF + PDF + workbooks), then confirm it was sent. */
 export default function Issuing({ client, code, onOpenDeliverables }: { client: string; code: string; onOpenDeliverables: () => void }) {
@@ -21,17 +20,22 @@ export default function Issuing({ client, code, onOpenDeliverables }: { client: 
   const [copied, setCopied] = useState("");
   if (!view.data) return <State loading={view.loading} error={view.error} />;
   const v = view.data;
+  const chosen = v.emissions.includes(emission) ? emission : v.emissions[0] ?? "";                  // the project may not go through the one that was picked first
 
   const toggle = (id: string) => { const n = new Set(pick); n.has(id) ? n.delete(id) : n.add(id); setPick(n); };
   const prepare = async () => {
     if (pick.size === 0) { setErr({ items: t("issue.pickOne") }); return; }
     setBusy(true);
     try {
-      await api(base, { method: "POST", headers: json, body: JSON.stringify({ emission, client_rev: clientRev, internal_rev: internalRev, notes, items: [...pick].map((source) => ({ source })) }) });
+      await api(base, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ emission: chosen, client_rev: clientRev, internal_rev: internalRev, notes, items: [...pick].map((source) => ({ source })) }) });
       setPick(new Set()); setErr({}); setMsg(t("issue.prepared")); setRev((n) => n + 1);
     } catch (x) {
       setErr(x instanceof ApiError ? x.fieldErrors : { error: String(x) });
     } finally { setBusy(false); }
+  };
+  const makeMissing = async () => {
+    setBusy(true);
+    try { await api(`${base}/generate`, { method: "POST" }); setMsg(t("issue.generated")); setRev((n) => n + 1); } catch (x) { setMsg(`${t("issue.generateFailed")} (${x instanceof ApiError ? x.status : "error"})`); } finally { setBusy(false); }
   };
   const showMail = async (id: string) => {
     if (mail?.id === id) { setMail(null); return; }
@@ -48,15 +52,21 @@ export default function Issuing({ client, code, onOpenDeliverables }: { client: 
   return (
     <div className="grid" style={{ gap: 14 }}>
       <p className="muted small" style={{ margin: 0 }}>{t("issue.help")}</p>
+      {(v.to_generate ?? []).length > 0 && (
+        <div className="alert warn small" role="status">
+          {t("issue.toGenerate")}: {v.to_generate!.map((x) => x.name).join(", ")}.
+          <div style={{ marginTop: 6 }}><button disabled={busy} onClick={makeMissing}>{t("issue.generate")}</button></div>
+        </div>
+      )}
       <div className="card">
         <h2>{t("issue.candidates")}</h2>
         {v.candidates.length === 0 ? <div className="state">{t("issue.none")}</div> : (
           <table>
             <tbody>
-              {v.candidates.map((c) => (
+              {[...v.candidates].sort((a, b) => a.order - b.order || a.subject.localeCompare(b.subject)).map((c) => (
                 <tr key={c.id}>
-                  <td style={{ width: 28 }}><input type="checkbox" checked={pick.has(c.id)} onChange={() => toggle(c.id)} aria-label={c.name} /></td>
-                  <td><b>{c.name}</b><div className="muted small">{c.discipline} / {c.package}{c.pdf_will_be_rendered ? ` · ${t("issue.pdfRendered")}` : ""}</div></td>
+                  <td style={{ width: 28 }}><input type="checkbox" checked={pick.has(c.id)} onChange={() => toggle(c.id)} aria-label={docName(c, t)} /></td>
+                  <td><b>{docName(c, t)}</b><div className="muted small">{c.discipline} / {c.package}{c.pdf_will_be_rendered ? ` · ${t("issue.pdfRendered")}` : ""}</div></td>
                   <td><Badge>{t(("issue.k." + c.kind) as Key)}</Badge></td>
                   <td>{c.formats.map((f) => <Badge key={f}>.{f}</Badge>)}</td>
                   <td className="muted small">{t("issue.lastIssue")}: {c.last_issue ?? t("issue.never")}</td>
@@ -65,14 +75,17 @@ export default function Issuing({ client, code, onOpenDeliverables }: { client: 
             </tbody>
           </table>
         )}
+        {v.end_phase && v.emissions.length < 3 && (
+          <p className="alert warn" style={{ margin: "0 0 8px" }}>{t(v.emissions.length ? "issue.endsAt" : "issue.noneAllowed").replace("{phase}", t(("phase.full." + v.end_phase) as Key))}</p>
+        )}
         <div className="fgrid">
-          <label className="field"><span>{t("issue.emission")}</span><select value={emission} onChange={(e) => setEmission(e.target.value)}>{v.emissions.map((x) => <option key={x} value={x}>{x.toUpperCase()}</option>)}</select></label>
+          <label className="field"><span>{t("issue.emission")}</span><select value={chosen} onChange={(e) => setEmission(e.target.value)} disabled={v.emissions.length === 0}>{v.emissions.map((x) => <option key={x} value={x}>{x.toUpperCase()}</option>)}</select></label>
           <label className="field"><span>{t("issue.clientRev")}</span><input value={clientRev} onChange={(e) => setClientRev(e.target.value)} /></label>
           <label className="field"><span>{t("issue.internalRev")}</span><input value={internalRev} onChange={(e) => setInternalRev(e.target.value)} /></label>
           <label className="field"><span>{t("issue.notes")}</span><input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         </div>
         <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
-          <button className="primary" disabled={busy || v.candidates.length === 0} onClick={prepare}>{t("issue.prepare")} {v.next_transmittal}</button>
+          <button className="primary" disabled={busy || v.candidates.length === 0 || !chosen} onClick={prepare}>{t("issue.prepare")} {v.next_transmittal}</button>
           <span className="muted small">{msg}</span>
         </div>
         <div className="muted small" style={{ marginTop: 6 }}>{t("issue.rule")}</div>
