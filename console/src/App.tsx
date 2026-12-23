@@ -5,6 +5,7 @@ import { Me, NavItem, Norms, Page, Shell, State, useApi, useI18n } from "@epc/ui
 // Each console screen is its own chunk: the first load fetches only the screen the admin opens.
 const Overview = lazy(() => import("./features/overview/Overview"));
 const Plugins = lazy(() => import("./features/plugins/Plugins"));
+const Harnesses = lazy(() => import("./features/harnesses/Harnesses"));
 const Skills = lazy(() => import("./features/skills/Skills"));
 const Rules = lazy(() => import("./features/rules/Rules"));
 const Checker = lazy(() => import("./features/checker/Checker"));
@@ -17,6 +18,7 @@ const Solutions = lazy(() => import("./features/solutions/Solutions"));
 const NAV: NavItem[] = [
   { to: "/", key: "nav.dashboard", icon: "◈", end: true },
   { to: "/plugins", key: "nav.plugins", icon: "◫" },
+  { to: "/harnesses", key: "nav.harnesses", icon: "◫" },
   { to: "/skills", key: "nav.skills", icon: "✦" },
   { to: "/rules", key: "nav.rules", icon: "§" },
   { to: "/checker", key: "nav.checker", icon: "✓" },
@@ -53,6 +55,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/plugins" element={<Plugins />} />
+          <Route path="/harnesses" element={<Harnesses />} />
           <Route path="/skills" element={<Skills />} />
           <Route path="/rules" element={<Rules />} />
           <Route path="/checker" element={<Checker />} />

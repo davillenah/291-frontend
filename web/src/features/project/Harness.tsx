@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, JSON_HEADERS, Key, Markdown, State, api, errorText, fieldName, harnessName, moduleName, useApi, useI18n } from "@epc/ui";
+import { DataPlanCard, OpenQuestions } from "./HarnessGuidance";
 import HarnessInputs from "./HarnessInputs";
 import { lastField, stoppedAt } from "./harnessForm";
 
@@ -54,6 +55,7 @@ export default function Harness({ client, code, sub, onSub, canWrite }: { client
       {error && <div className="alert bad" role="alert">{error}</div>}
       {current ? <Discipline key={current.discipline} base={base} row={current} rev={rev} canWrite={canWrite} publishes={view.data.single_folder && current.discipline === PUBLISHES} dirty={dirty} leave={leave} onChanged={() => setRev((r) => r + 1)} />
         : <div className="state">{t("har.none")}</div>}
+      <OpenQuestions key={rev} base={base} />
       {in_view.some((f) => f.total > 0) && (
         <section className="card" style={{ marginTop: 14 }}>
           <h2>{t("har.files")}</h2>
@@ -159,6 +161,7 @@ function Discipline({ base, row, rev, canWrite, publishes, dirty, leave, onChang
           )}
         </section>
       </div>
+      <DataPlanCard url={url} canWrite={canWrite} />
     </>
   );
 }
