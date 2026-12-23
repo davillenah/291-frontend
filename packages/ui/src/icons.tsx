@@ -80,7 +80,7 @@ const PATHS: Record<string, string> = {
 /** Which icon each section of the navigation uses (by the key of its label), so the two applications share one set. */
 export const NAV_ICON: Record<string, string> = {
   "u.nav.projects": "projects", "u.nav.new": "new", "u.nav.data": "data", "nav.norms": "norms", "nav.dashboard": "dashboard", "nav.plugins": "plugins", "nav.skills": "skills",
-  "nav.rules": "rules", "nav.checker": "checker", "nav.planning": "planning", "nav.projects": "files", "nav.identity": "identity", "nav.layers": "layers", "nav.solutions": "solutions",
+  "nav.rules": "rules", "nav.checker": "checker", "nav.planning": "planning", "nav.projects": "files", "nav.identity": "identity", "nav.layers": "layers", "nav.solutions": "solutions", "nav.harnesses": "plugins",
 };
 
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
