@@ -32,7 +32,8 @@ describe("the load list in the input data", () => {
 
   it("adds a load and saves the whole list", async () => {
     show();
-    fireEvent.click(await screen.findByText("Agregar carga"));
+    await screen.findByLabelText("Descripción de la carga 1");          // the rows are in the table, not only the screen
+    fireEvent.click(screen.getByText("Agregar carga"));
     fireEvent.change(screen.getByLabelText("Descripción de la carga 2"), { target: { value: "Luminarias" } });
     fireEvent.change(screen.getByLabelText("Consumo 2"), { target: { value: "1,5" } });
     fireEvent.change(screen.getByLabelText("Tipo 2"), { target: { value: "lighting" } });
@@ -47,6 +48,7 @@ describe("the load list in the input data", () => {
   it("asks whether the board is new or existing, and its name, before any load is entered", async () => {
     boards = [];
     show();
+    await screen.findByLabelText("Descripción de la carga 1");
     await screen.findByText("Crear tablero");
     expect((screen.getByText("Agregar carga") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByText("Crear tablero"));
