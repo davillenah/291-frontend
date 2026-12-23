@@ -2349,4 +2349,10 @@ export const en = {
     "harnesses.notFound": "Not found",
     "harnesses.for.cad": "CAD and BIM modelling",
     "harnesses.for.analysis": "Analysis and checks of the model",
+    "u.view.timeline": "Timeline",
+    "u.time.today": "Today",
+    "u.time.undated": "Without a start or a due date",
+    "u.i.comments": "Comments",
+    "u.i.comment": "Write a comment",
+    "u.i.addComment": "Comment",
 } as const;
