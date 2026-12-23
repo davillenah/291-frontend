@@ -2,12 +2,14 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Badge, DisciplineCatalog, HealthBadge, Key, Me, PortfolioProject, Progress, State, phaseKey, useApi, useFmt, useI18n } from "@epc/ui";
+import type { HarnessOverview } from "./Harness";
 import Overview from "./Overview";
 import { ENGINEER_TABS, placeOf, Tab, TABS } from "./tabs";
 
 // Each tab is loaded when it is opened: the drawing editor and the registers do not weigh on the first view of a project.
 const Coordination = lazy(() => import("./Coordination"));
 const Engineering = lazy(() => import("./Engineering"));
+const Harness = lazy(() => import("./Harness"));
 const Inputs = lazy(() => import("./Inputs"));
 const Management = lazy(() => import("./Management"));
 const Requirements = lazy(() => import("./Requirements"));
@@ -24,7 +26,9 @@ export default function Project() {
   const canWrite = can("app", "write");                // inspectors and auditors read only: the screens hide what the server would refuse
   const place = placeOf(sp.get("tab"), sp.get("sub"));                // the drawings and the registers used to be tabs: old links land where they live now
   const wanted = place.tab as Tab;
-  const tab = (TABS.includes(wanted) && (!ENGINEER_TABS.includes(wanted) || engineer) ? wanted : "overview") as Tab;
+  const harness = useApi<HarnessOverview>(engineer ? `/projects/${client}/${code}/harness` : null);          // only a project made with the harnesses has it: the others answer that there is none
+  const has = (x: Tab) => (!ENGINEER_TABS.includes(x) || engineer) && (x !== "calculations" || !!harness.data);
+  const tab = (TABS.includes(wanted) && has(wanted) ? wanted : "overview") as Tab;
   const sub = place.sub ?? "";
   const base = `/app/projects/${client}/${code}`;
   const p = useApi<PortfolioProject>(base);
@@ -42,7 +46,7 @@ export default function Project() {
   const bench = tab === "engineering" && sub === "layout";          // the drawings are a single-page editor: a slim header and the editor takes the rest of the window
   const tabs = (                                       // the tabs share the header line with the name of the project, at the right
     <div className="tabs" role="tablist">
-      {TABS.filter((x) => !ENGINEER_TABS.includes(x) || engineer).map((x) => (
+      {TABS.filter(has).map((x) => (
         <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : ""} onClick={() => go(x)}>
           {t(("u.tab." + x) as Key)}
           {x === "inputs" && d.inputs.open > 0 && <span className="dot">{d.inputs.open}</span>}
@@ -90,7 +94,8 @@ export default function Project() {
       {tab === "plan" && <Management base={base} client={client} code={code} engineer={engineer} sub={sub} onSub={goSub} />}
       {tab === "engineering" && <Engineering client={client} code={code} disciplines={d.disciplines} onOpenTeam={() => go("plan", { sub: "team" })} sub={sub} onSub={goSub} canWrite={can("workspace", "write")} />}
       {tab === "coordination" && <Coordination client={client} code={code} discipline="" canWrite={can("workspace", "write")} standalone />}
-      {tab === "inputs" && <Inputs canWrite={canWrite} base={base} rev={rev} onSent={() => setRev((n) => n + 1)} initialKind={sp.get("kind") || "voice_of_customer"} engineer={engineer} client={client} code={code} onAnalyze={(id) => go("requirements", { from: id })} electrical={d.disciplines.includes("electrical")} />}
+      {tab === "calculations" && <Harness client={client} code={code} sub={sub} onSub={goSub} canWrite={can("workspace", "write")} />}
+      {tab === "inputs" && <Inputs canWrite={canWrite} base={base} rev={rev} onSent={() => setRev((n) => n + 1)} initialKind={sp.get("kind") || "voice_of_customer"} engineer={engineer} client={client} code={code} onAnalyze={(id) => go("requirements", { from: id })} electrical={d.disciplines.includes("electrical")} feeding={!!harness.data} />}
       {tab === "requirements" && <Requirements canWrite={canWrite} base={base} rev={rev} onChange={() => setRev((n) => n + 1)} disciplines={d.disciplines} startFrom={sp.get("from") || undefined} />}
       {tab === "reports" && <Reports base={base} go={go} engineer={engineer} client={client} code={code} sub={sub} onSub={goSub} can={can} />}
       </Suspense>

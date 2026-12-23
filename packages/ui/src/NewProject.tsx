@@ -1,6 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { ApiError, ClientRecord, DisciplineCatalog, NewProjectBody, Project, ProjectOptions, api, useApi } from "./api";
 import { Badge, State } from "./components";
+import { harnessName } from "./dict/fields";
+import { ComputerFolders, FolderPicker } from "./FolderPicker";
 import { Key, useI18n } from "./i18n";
 
 /** A client is complete when it has what the title blocks and documents need from it: its name and its tax id. */
@@ -9,6 +11,9 @@ const complete = (c: ClientRecord) => !!c.name.trim() && !!(c.tax_id ?? "").trim
 /** The data of the project that the naming of the client's documents asks for (task, area, order): only a client with a naming of its own asks for them. */
 const NAMING_FIELDS = ["task", "area", "so"] as const;
 const namingFieldsOf = (c?: ClientRecord): string[] => (c?.naming_custom && c.naming ? NAMING_FIELDS.filter((f) => c.naming!.template.includes(`{${f}}`)) : []);
+
+/** What came of starting a discipline in the project that was made. */
+interface Started { discipline: string; started: boolean; detail: string }
 
 /** Fills the {name} marks of a text (the dictionary holds plain strings). */
 const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? "");
@@ -43,6 +48,9 @@ export default function NewProject({ onCreated, onCancel }: { onCreated: (p: Pro
   const opts = useApi<ProjectOptions>("/projects/options");
   const saved = useApi<ClientRecord[]>("/data/clients");
   const issuers = useApi<{ id: string; legal_name: string; default: boolean }[]>("/data/issuers");      // staff only: for customers the list is just empty           // saved clients (master data); not available to end users: the list is ju
+  const folders = useApi<ComputerFolders>("/folders");          // where projects are made with the harnesses; whoever may not choose it gets no answer
+  const [folder, setFolder] = useState("");
+  const [made, setMade] = useState<{ project: Project; stopped: Started[] } | null>(null);          // the project exists, but a discipline of it could not start
   const [f, setF] = useState<NewProjectBody>({
     client_name: "", client_code: "", project_code: "", project_name: "", jurisdiction: "AR", methodology: "pm2",
     locale: "es", disciplines: [], phase: "IC", end_phase: "ASB",
@@ -123,15 +131,17 @@ export default function NewProject({ onCreated, onCancel }: { onCreated: (p: Pro
     try {
       const { issuer, ...rest } = f;
       const chosen = scopeFor(f.disciplines, scope, catalog.data ?? []);
-      const body = { ...rest, subdisciplines: chosen, element_types: kindsFor(kinds, chosen, catalog.data ?? []) };
-      const created = await api<Project>("/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const body = { ...rest, subdisciplines: chosen, element_types: kindsFor(kinds, chosen, catalog.data ?? []), ...(folder ? { base_folder: folder } : {}) };
+      const created = await api<Project & { harness?: Started[] }>("/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (namingFieldsOf(client).length) {                                // what the client's naming asks of the project, to name its documents
         try { await api(`/projects/${f.client_code}/${f.project_code}/naming`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: naming }) }); } catch { /* it can be entered later in the team s
       }
       if (issuer) {                                                    // the company this project issues in the name of (the default one when not chosen)
         try { await api(`/projects/${f.client_code}/${f.project_code}/parties`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ issuer, team: {} }) }); } catch { /* the default issuer stays */ }
       }
-      onCreated(created);
+      const stopped = (created.harness ?? []).filter((x) => !x.started);
+      if (stopped.length) setMade({ project: created, stopped });
+      else onCreated(created);
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length) setErrors(err.fieldErrors);
       else setGeneral(t("projects.error.generic"));
@@ -140,6 +150,15 @@ export default function NewProject({ onCreated, onCancel }: { onCreated: (p: Pro
     }
   };
 
+  if (made) return (
+    <div className="card" role="status">
+      <h2>{t("np.made")}</h2>
+      <div className="alert">{t("np.notStarted")} <b>{made.stopped.map((x) => harnessName(x.discipline, lang)).join(", ")}</b>. {t("np.startLater")}
+        <details><summary>{t("har.detail")}</summary>{made.stopped.map((x) => <div key={x.discipline} className="mono small">{x.discipline}: {x.detail}</div>)}</details>
+      </div>
+      <button className="primary" onClick={() => onCreated(made.project)}>{t("np.open")}</button>
+    </div>
+  );
   return (
     <form className="card form" onSubmit={submit} noValidate>
       <div className="row between">
@@ -179,6 +198,13 @@ export default function NewProject({ onCreated, onCancel }: { onCreated: (p: Pro
                 <input value={f.project_name} onChange={(e) => set({ project_name: e.target.value })} />
               </Field>
             </div>
+            {folders.data?.enabled && folders.data.browse && (
+              <div className="field">
+                <span>{t("np.folderTitle")}</span>
+                <FolderPicker standard={folders.data.default} value={folder} onChange={setFolder} />
+                {errors.base_folder ? <small className="err">{errors.base_folder}</small> : <small className="muted">{t("np.folderHelp")}</small>}
+              </div>
+            )}
           </section>
 
           <section className="form-section">

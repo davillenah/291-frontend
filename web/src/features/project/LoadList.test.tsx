@@ -57,6 +57,16 @@ describe("the load list in the input data", () => {
     expect(JSON.parse(puts[0]).boards).toEqual([{ name: "TDS-01", status: "existing" }]);
   });
 
+  it("says where each board is fed from, and the boards fed from one follow its new name", async () => {
+    boards = [{ name: "TGBT", status: "new" }, { name: "TS-01", status: "new" }];
+    render(<I18nProvider><LoadList base="/app/projects/ACME/P-1" canWrite feeding /></I18nProvider>);
+    fireEvent.change(await screen.findByLabelText("Alimentado desde 2"), { target: { value: "TGBT" } });
+    fireEvent.change(screen.getByLabelText("Nombre del tablero 1"), { target: { value: "TG" } });
+    fireEvent.click(screen.getByText("Guardar listado"));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(JSON.parse(puts[0]).boards).toEqual([{ name: "TG", status: "new" }, { name: "TS-01", status: "new", fed_from: "TG" }]);
+  });
+
   it("only reads when the person cannot write", async () => {
     show(false);
     await screen.findByLabelText("Descripción de la carga 1");

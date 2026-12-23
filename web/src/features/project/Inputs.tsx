@@ -3,7 +3,7 @@ import { ApiError, Badge, InputItem, Key, State, api, useApi, useFmt, useI18n } 
 import AnalysisPanel from "./AnalysisPanel";
 import LoadList from "./LoadList";
 
-export default function Inputs({ canWrite, base, rev, onSent, initialKind, engineer, client, code, onAnalyze, electrical }: { canWrite: boolean; base: string; rev: number; onSent: () => void; initialKind: string; engineer: boolean; client: string; code: string; onAnalyze?: (id: string) => void; electrical?: boolean }) {
+export default function Inputs({ canWrite, base, rev, onSent, initialKind, engineer, client, code, onAnalyze, electrical, feeding }: { feeding?: boolean; canWrite: boolean; base: string; rev: number; onSent: () => void; initialKind: string; engineer: boolean; client: string; code: string; onAnalyze?: (id: string) => void; electrical?: boolean }) {
   const { t } = useI18n();
   const fmt = useFmt();
   const [r, setR] = useState(0);
@@ -46,7 +46,7 @@ export default function Inputs({ canWrite, base, rev, onSent, initialKind, engin
   return (
     <>
       {engineer && <AnalysisPanel client={client} code={code} onDone={onSent} />}
-      {electrical && <LoadList base={base} canWrite={canWrite} />}
+      {electrical && <LoadList base={base} canWrite={canWrite} feeding={feeding} />}
     <div className="cols2">
       {canWrite && <form className="card form" onSubmit={submit} noValidate>
         <h2>{t("u.i.title")}</h2>

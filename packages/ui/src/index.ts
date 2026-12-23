@@ -8,6 +8,7 @@ export { Markdown } from "./markdown";
 export { PdfViewer, usePdfUrl } from "./pdf";
 export type { PdfViewerProps } from "./pdf";
 export * from "./i18n";
+export { choicesOf, fieldName, harnessName, moduleName, valueName } from "./dict/fields";
 export * from "./theme";
 export { Shell } from "./Shell";
 export { default as Norms } from "./norms/Norms";

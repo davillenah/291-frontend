@@ -24,6 +24,8 @@ const CATALOG = [
 ];
 
 let clients: unknown[] = [];
+let folders: Record<string, unknown> = {};          // by the folder asked for; none: the platform does not work with the harnesses
+let harness: unknown[] = [];
 let posted: { url: string; body: Record<string, unknown> }[] = [];
 
 function reply(body: unknown, status = 200) {
@@ -32,15 +34,18 @@ function reply(body: unknown, status = 200) {
 
 beforeEach(() => {
   posted = [];
+  folders = {};
+  harness = [];
   vi.stubGlobal("fetch", vi.fn((url: string, init?: { method?: string; body?: string }) => {
     if (init?.method === "POST" || init?.method === "PUT") {
       posted.push({ url, body: JSON.parse(init.body ?? "{}") });
-      return reply({ id: "FORD/P-1", client: "FORD", code: "P-1" }, 201);
+      return reply({ id: "FORD/P-1", client: "FORD", code: "P-1", harness }, 201);
     }
     if (url.includes("/projects/options")) return reply(OPTIONS);
     if (url.includes("/projects/catalog")) return reply(CATALOG);
     if (url.includes("/data/clients")) return reply(clients);
     if (url.includes("/data/issuers")) return reply([]);
+    if (url.includes("/folders")) return reply(folders[decodeURIComponent(url.split("path=")[1] ?? "")] ?? {});
     return reply({});
   }));
 });
@@ -169,6 +174,35 @@ describe("New project", () => {
     show();
     await screen.findByText("FORD · Ford Argentina S.A.C.");
     expect(screen.queryByLabelText(/^Tarea/)).toBeNull();
+  });
+
+  it("lets the folder be chosen when the platform works with the harnesses, and says which discipline could not start", async () => {
+    clients = [COMPLETE];
+    const place = (path: string, inside: string[]) => ({ enabled: true, browse: true, default: "D:\\projects", path, parent: "computer", folders: inside.map((n) => ({ name: n, path: `D:\\${n}` })) });
+    folders = { "": place("D:\\projects", ["Obras"]), "D:\\Obras": place("D:\\Obras", []) };
+    harness = [{ discipline: "low-voltage", started: false, detail: "no harness" }];
+    const created = vi.fn();
+    show(created);
+    fireEvent.click(await screen.findByText("Elegir otra carpeta"));
+    fireEvent.click(await screen.findByText("Obras"));
+    await screen.findByText("No tiene carpetas dentro.");
+    fireEvent.click(screen.getByText("Usar esta carpeta"));
+    fireEvent.change(screen.getByDisplayValue("(elegir un cliente)"), { target: { value: "FORD" } });
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "P-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /Eléctrica/ }));
+    fireEvent.click(screen.getByText("Crear proyecto"));
+    expect(await screen.findByText("Baja tensión")).toBeTruthy();
+    expect(posted.find((p) => p.url.endsWith("/projects"))!.body.base_folder).toBe("D:\\Obras");
+    expect(created).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Ir al proyecto"));
+    expect(created).toHaveBeenCalled();
+  });
+
+  it("does not speak of folders when the platform does not work with the harnesses", async () => {
+    clients = [COMPLETE];
+    show();
+    await screen.findByText("FORD · Ford Argentina S.A.C.");
+    expect(screen.queryByText("Carpeta del proyecto")).toBeNull();
   });
 });
 
