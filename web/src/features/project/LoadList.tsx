@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { JSON_HEADERS, Key, State, api, errorText, useApi, useI18n } from "@epc/ui";
+import { ApiError, JSON_HEADERS, Key, State, api, errorText, useApi, useI18n } from "@epc/ui";
 
 interface Load { tag: string; description: string; load: string; unit: string; system: string; length: string; board: string }
-interface Board { name: string; status: "new" | "existing" }
+interface Board { name: string; status: "new" | "existing"; fed_from?: string }
 interface View { rows: Load[]; boards: Board[]; units: string[]; systems: string[] }
 
 /** The load list of the electrical discipline: what each load asks for (its consumption, in the unit it is known) and what kind of load it is. It is an input of the project: the analysis of loads starts from it. */
-export default function LoadList({ base, canWrite }: { base: string; canWrite: boolean }) {
+export default function LoadList({ base, canWrite, feeding }: { base: string; canWrite: boolean; feeding?: boolean }) {
   const { t } = useI18n();
   const [rev, setRev] = useState(0);
   const view = useApi<View>(`${base}/inputs/loads?r=${rev}`);
@@ -21,17 +21,18 @@ export default function LoadList({ base, canWrite }: { base: string; canWrite: b
   const addBoard = () => setBoards([...boards, { name: "", status: "new" }]);
   const setBoard = (i: number, patch: Partial<Board>) => {
     const old = boards[i].name;
-    setBoards(boards.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+    const renamed = patch.name !== undefined && old ? (b: Board): Board => (b.fed_from === old ? { ...b, fed_from: patch.name } : b) : (b: Board) => b;          // the boards fed from it follow its name too
+    setBoards(boards.map((b, j) => (j === i ? { ...b, ...patch } : renamed(b))));
     if (patch.name !== undefined) setRows(rows.map((r) => (r.board === old ? { ...r, board: patch.name! } : r)));          // the loads of a board follow its name
   };
-  const removeBoard = (i: number) => { const left = boards.filter((_, j) => j !== i); setBoards(left); setRows(rows.map((r) => (r.board === boards[i].name ? { ...r, board: left[0]?.name ?? "" } : r))); };
+  const removeBoard = (i: number) => { const left = boards.filter((_, j) => j !== i).map((b) => (boards[i].name && b.fed_from === boards[i].name ? { ...b, fed_from: "" } : b)); setBoards(left); setRows(rows.map((r) => (r.board === boards[i].name ? { ...r, board: left[0]?.name ?? "" } : r))); };
   const save = async () => {
     try {
-      await api(`${base}/inputs/loads`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ rows, boards }) });
+      await api(`${base}/inputs/loads`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ rows, boards: boards.map(({ fed_from, ...b }) => (fed_from?.trim() ? { ...b, fed_from: fed_from.trim() } : b)) }) });
       await api(`/projects/${base.split("/projects/")[1]}/sld/boards/sync`, { method: "POST" }).catch(() => undefined);          // the boards that were declared exist and the board list is made
       setMsg(t("u.load.saved"));
       setRev((r) => r + 1);
-    } catch (e) { setMsg(errorText(e)); }
+    } catch (e) { setMsg(e instanceof ApiError && Object.entries(e.fieldErrors).some(([k, m]) => k.endsWith(".fed_from") && m.includes("itself")) ? t("u.load.feedLoop") : errorText(e)); }
   };
   return (
     <div className="card" style={{ marginBottom: 12 }}>
@@ -46,9 +47,16 @@ export default function LoadList({ base, canWrite }: { base: string; canWrite: b
             <select value={b.status} disabled={!canWrite} aria-label={`${t("u.load.boardStatus")} ${i + 1}`} onChange={(e) => setBoard(i, { status: e.target.value as Board["status"] })}>
               <option value="new">{t("u.load.boardNew")}</option><option value="existing">{t("u.load.boardExisting")}</option>
             </select>
+            {feeding && (
+              <>
+                <input value={b.fed_from ?? ""} readOnly={!canWrite} list={`feeds-${i}`} placeholder={t("u.load.fedFrom")} aria-label={`${t("u.load.fedFrom")} ${i + 1}`} onChange={(e) => setBoard(i, { fed_from: e.target.value })} />
+                <datalist id={`feeds-${i}`}>{boards.filter((x, j) => j !== i && x.name).map((x) => <option key={x.name} value={x.name} />)}</datalist>
+              </>
+            )}
             {canWrite && <button aria-label={`${t("u.load.removeBoard")} ${i + 1}`} title={t("u.load.removeBoard")} onClick={() => removeBoard(i)}>×</button>}
           </div>
         ))}
+        {feeding && boards.length > 0 && <p className="muted small" style={{ margin: "0 0 8px" }}>{t("u.load.fedFromHelp")}</p>}
         {canWrite && <button onClick={addBoard}>{boards.length === 0 ? t("u.load.createBoard") : t("u.load.addBoard")}</button>}
       </div>
       {rows.length === 0 && <p className="muted">{t("u.load.none")}</p>}

@@ -98,6 +98,7 @@ export interface NewProjectBody {
   methodology: string; locale: string; disciplines: string[]; phase: string; end_phase?: string; issuer?: string;
   subdisciplines?: Record<string, string[]>;
   element_types?: Record<string, Record<string, string[]>>;
+  base_folder?: string;          // projects made with the harnesses: another folder of the computer (none: the projects folder)
 }
 
 /** A discipline of the jurisdiction and the subdisciplines the engine declares for it (read from the engine, never typed). */

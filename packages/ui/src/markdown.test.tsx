@@ -18,4 +18,10 @@ describe("Markdown", () => {
     expect(Array.from(container.querySelectorAll("th")).map((x) => x.textContent)).toEqual(["A", "B"]);
     expect(Array.from(container.querySelectorAll("td")).map((x) => x.textContent)).toEqual(["1", "2"]);
   });
+
+  it("leaves the underscores of a name as they are", () => {
+    const { container } = render(<Markdown text={"BT-MC-20_TG_Memoria_de_Calculo and _this_"} />);
+    expect(container.textContent).toBe("BT-MC-20_TG_Memoria_de_Calculo and this");
+    expect(container.querySelectorAll("i")).toHaveLength(1);
+  });
 });

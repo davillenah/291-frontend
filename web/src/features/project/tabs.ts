@@ -1,6 +1,6 @@
-export const TABS = ["inputs", "requirements", "plan", "engineering", "coordination", "reports", "overview"] as const;      // tab order: a project starts from its input data; Resumen is last but the default
+export const TABS = ["inputs", "requirements", "plan", "engineering", "coordination", "calculations", "reports", "overview"] as const;      // tab order: a project starts from its input data; Resumen is last but the default
 export type Tab = (typeof TABS)[number];
-export const ENGINEER_TABS: Tab[] = ["engineering", "coordination"];          // internal work: admin/engineer role only
+export const ENGINEER_TABS: Tab[] = ["engineering", "coordination", "calculations"];          // internal work: admin/engineer role only
 
 /** Where the screens that were tabs of their own now live: the drawings, the coordination and the catalogs of the project are sections of Engineering; the registers and the deliverables of Management
  * (the `plan` tab); the observations of Reports. Old links keep working. */

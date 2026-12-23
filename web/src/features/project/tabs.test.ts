@@ -6,7 +6,7 @@ describe("where the screens that were tabs live now", () => {
     expect(TABS as readonly string[]).not.toContain("deliverables");
     expect(TABS as readonly string[]).not.toContain("layout");
     expect(TABS as readonly string[]).not.toContain("registers");
-    expect(ENGINEER_TABS).toEqual(["engineering", "coordination"]);                                    // the coordination is a tab next to Engineering
+    expect(ENGINEER_TABS).toEqual(["engineering", "coordination", "calculations"]);                                    // the coordination is a tab next to Engineering
     expect(TABS.indexOf("coordination")).toBe(TABS.indexOf("engineering") + 1);
     for (const gone of ["catalogs", "observations"]) expect(TABS as readonly string[]).not.toContain(gone);
   });
