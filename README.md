@@ -2,7 +2,7 @@
 
 The screens of the EPC platform. The API, the database and the engines are in `291-backend`; the projects are in neither.
 
-React + TypeScript (Vite) in an npm workspace. Two apps over one shared package; both read from the API of `291-backend`.
+React + TypeScript (Vite) in an npm workspace. Two apps over one shared package; both read from the API of `291-backend`. Needs Node 22.22.2 or later (24 recommended).
 
 ```
   packages/ui/        @epc/ui: API client and types, i18n (es, en), components, theme, Shell, shared form, WbsTree, Gantt, styles

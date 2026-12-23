@@ -1,6 +1,6 @@
 # Static front (customer app on :8080, console on :8081) behind nginx, which proxies /api to the backend.
 # Build from the repository root:  docker build -f docker/Dockerfile -t epc-frontend .
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages ./packages
