@@ -1,9 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Portfolio, PortfolioProject, useApi } from "@epc/ui";
 import { Badge, HealthBadge, Page, Progress, State, phaseKey, useFmt } from "@epc/ui";
 import { Key, useI18n } from "@epc/ui";
+import TimelineView from "./TimelineView";
 
+type View = "cards" | "table" | "timeline";
+const REFRESH_MS = 30_000;          // the others work at the same time: what they change is seen without loading the page again
 type Sort = "priority" | "due" | "progress" | "name";
 const HEALTH_ORDER: Record<string, number> = { delayed: 0, at_risk: 1, on_track: 2 };
 const DISCIPLINES = ["architecture", "electrical", "civil", "hvac", "fire", "mechanical", "instrumentation", "telecom"];
@@ -11,7 +14,14 @@ const DISCIPLINES = ["architecture", "electrical", "civil", "hvac", "fire", "mec
 export default function Dashboard() {
   const { t } = useI18n();
   const fmt = useFmt();
-  const { data, loading, error } = useApi<Portfolio>("/app/portfolio");
+  const [rev, setRev] = useState(0);
+  const { data, loading, error } = useApi<Portfolio>(rev ? `/app/portfolio?r=${rev}` : "/app/portfolio");
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === "visible") setRev((n) => n + 1); };
+    const timer = setInterval(again, REFRESH_MS);
+    document.addEventListener("visibilitychange", again);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", again); };
+  }, []);
   const [q, setQ] = useState("");
   const [health, setHealth] = useState("");
   const [phase, setPhase] = useState("");
@@ -19,7 +29,7 @@ export default function Dashboard() {
   const [clientF, setClientF] = useState("");
   const [state, setState] = useState<"" | "active" | "closed">("");
   const [sort, setSort] = useState<Sort>("priority");
-  const [view, setView] = useState<"cards" | "table">(() => (localStorage.getItem("view") as "cards" | "table") || "cards");
+  const [view, setView] = useState<View>(() => (localStorage.getItem("view") as View) || "cards");
 
   const list = useMemo(() => {
     if (!data) return [];
@@ -39,11 +49,11 @@ export default function Dashboard() {
   const filtered = !!(q || health || phase || disc || state || clientF);
   const reset = () => { setQ(""); setHealth(""); setPhase(""); setDisc(""); setState(""); setClientF(""); };
   const k = data?.kpis;
-  const setV = (v: "cards" | "table") => { setView(v); try { localStorage.setItem("view", v); } catch { /* storage unavailable */ } };
+  const setV = (v: View) => { setView(v); try { localStorage.setItem("view", v); } catch { /* storage unavailable */ } };
 
   return (
     <Page title={t("u.dash.title")}>
-      <State loading={loading} error={error} />
+      <State loading={loading && !data} error={error} />
       {k && (
         <div className="grid kpis">
           <Kpi n={k.active} label={t("u.kpi.active")} onClick={() => { reset(); setState("active"); }} />
@@ -76,6 +86,7 @@ export default function Dashboard() {
         <div className="seg" role="group">
           <button className={view === "cards" ? "on" : ""} onClick={() => setV("cards")}>{t("u.view.cards")}</button>
           <button className={view === "table" ? "on" : ""} onClick={() => setV("table")}>{t("u.view.table")}</button>
+          <button className={view === "timeline" ? "on" : ""} onClick={() => setV("timeline")}>{t("u.view.timeline")}</button>
         </div>
         {filtered && <button onClick={reset}>{t("u.f.reset")}</button>}
         {data && <span className="muted">{list.length} {t("u.dash.count")}</span>}
@@ -87,6 +98,8 @@ export default function Dashboard() {
         <div className="grid pcards">
           {list.map((p) => <ProjectCard key={p.id} p={p} today={data!.today} />)}
         </div>
+      ) : view === "timeline" ? (
+        list.length > 0 && <TimelineView projects={list} today={data!.today} />
       ) : (
         list.length > 0 && (
           <div className="card scroll">

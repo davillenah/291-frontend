@@ -146,6 +146,7 @@ export interface PackageGroup { id: string; emission: string; transmittal: strin
 export interface PackagesView { count: number; rev: string; groups: PackageGroup[] }
 export interface InputItem {
   id: string; kind: string; title: string; text: string; source: string; created: string; status: string; attachments: { name: string; size: number }[];
+  comments?: { at: string; by: string; text: string }[];
 }
 /** One line of the trail of a requirement: who did what and when (baselined, answered, change requested, approved...). */
 export interface RequirementEvent { at: string; by: string; action: string; version?: number; rfc?: string; fields?: string[]; note?: string; question?: string; item?: string }
