@@ -58,7 +58,7 @@ describe("Documents of a discipline: the list at one side and the work area in t
   it("edits the text of the document and saves it, or marks it ready", async () => {
     show();
     const area = (await screen.findByRole("textbox", { name: "Memoria de cálculo" })) as HTMLTextAreaElement;
-    expect(area.value).toBe("# Memoria");
+    await waitFor(() => expect(area.value).toBe("# Memoria"));
     fireEvent.change(area, { target: { value: "# Cargas" } });
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(puts).toEqual([JSON.stringify({ text: "# Cargas" })]));
