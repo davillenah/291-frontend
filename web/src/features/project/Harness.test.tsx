@@ -4,17 +4,21 @@ import { I18nProvider } from "@epc/ui";
 import Harness from "./Harness";
 
 const SCHEMA = { type: "object", required: ["boards", "main_simultaneity"], properties: { main_simultaneity: { type: "number" }, boards: { type: "array", items: { type: "object", required: ["id"], properties: { id: { type: "string" }, note: { type: "string" } } } } } };
+let asked: unknown;
 let last: unknown, state: string, put: { status: number; body: unknown };
 const sent: { method: string; url: string; body: any }[] = [];
 
 const reply = (body: unknown, status = 200) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 beforeEach(() => {
   sent.length = 0;
+  asked = { questions: [], pending: [] };
   last = { ok: false, at: "2026-12-23T10:00:00", detail: "load-schedule.main_simultaneity: expected a number, got None" };
   state = "not_calculated";
   put = { status: 200, body: { version: "v2", data: { boards: [{ id: "TG", note: null }], main_simultaneity: 0.8 }, missing: [], schema: SCHEMA } };
   vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
     if (init?.method) sent.push({ method: init.method, url, body: init.body ? JSON.parse(String(init.body)) : null });
+    if (url.endsWith("/questions")) return reply(asked);
+    if (url.includes("/plan")) return reply({ groups: [{ group: "loads.circuits", status: init?.method === "PUT" ? "received" : "pending", note: "" }], modules: [{ id: "voltage-drop", title: "", waiting: init?.method === "PUT" ? [] : ["loads.circuits"] }] });
     if (init?.method === "PUT") return reply(put.body, put.status);
     if (url.endsWith("/publish")) return reply({ written: ["02_Editables/01_Memorias/A.docx"], kept: ["02_Editables/01_Memorias/B.docx"], problems: [] });
     if (init?.method === "POST") return reply({ ok: true });
@@ -111,5 +115,23 @@ describe("the calculations of a project", () => {
     fireEvent.click(await screen.findByText("Cuadro de cargas"));
     expect((await screen.findByLabelText("Simultaneidad general") as HTMLInputElement).readOnly).toBe(true);
     for (const gone of ["Calcular", "Guardar datos", "Agregar", "Iniciar"]) expect(screen.queryByText(gone)).toBeNull();
+  });
+
+  it("marks the data that arrived, and says which calculations have everything", async () => {
+    show();
+    const card = await screen.findByText("Datos que hay que recibir");
+    const box = card.closest("details") as HTMLDetailsElement;
+    box.open = true;
+    fireEvent(box, new Event("toggle"));
+    fireEvent.change(await screen.findByLabelText("Estado: Cargas por circuito"), { target: { value: "received" } });
+    expect(await screen.findByText("Con todos sus datos")).toBeTruthy();
+    expect(sent[0]).toEqual({ method: "PUT", url: "/api/projects/ACME/P-1/harness/low-voltage/plan/loads.circuits", body: { status: "received", note: "" } });
+  });
+
+  it("names what one discipline asks of the others, and what waits for a person", async () => {
+    asked = { questions: [{ asking: "es/hvac", request: "loads.boards", status: "no-harness", harness: "", candidates: [] }], pending: [{ id: "P-001", title: "Confirmar la tarifa", body: "" }] };
+    show();
+    expect(await screen.findByText("Confirmar la tarifa")).toBeTruthy();
+    expect(screen.getByText("Nadie la responde")).toBeTruthy();
   });
 });

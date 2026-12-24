@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { ApiError, Badge, InputItem, Key, State, api, useApi, useFmt, useI18n } from "@epc/ui";
 import AnalysisPanel from "./AnalysisPanel";
+import InputDetails from "./InputDetails";
 import LoadList from "./LoadList";
 
 export default function Inputs({ canWrite, base, rev, onSent, initialKind, engineer, client, code, onAnalyze, electrical, feeding }: { feeding?: boolean; canWrite: boolean; base: string; rev: number; onSent: () => void; initialKind: string; engineer: boolean; client: string; code: string; onAnalyze?: (id: string) => void; electrical?: boolean }) {
@@ -84,7 +85,7 @@ export default function Inputs({ canWrite, base, rev, onSent, initialKind, engin
               </div>
               <div className="muted small">{t(("u.k." + x.kind) as Key)} · {fmt.date(x.created)} · {x.source}</div>
               {x.text && <p style={{ margin: "6px 0" }}>{x.text}</p>}
-              {x.attachments.length > 0 && <div className="muted small">{t("u.i.attachments")}: {x.attachments.map((a) => a.name).join(", ")}</div>}
+              <InputDetails base={base} item={x} canWrite={canWrite} onChanged={() => setR((n) => n + 1)} />
               {engineer && canWrite && (
                 <div className="row" style={{ marginTop: 6 }}>
                   {onAnalyze && <button onClick={() => onAnalyze(x.id)}>{t("u.i.analyzeManual")}</button>}
