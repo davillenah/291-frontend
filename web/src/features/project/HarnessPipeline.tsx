@@ -19,7 +19,8 @@ export default function HarnessPipeline({ base, canWrite, outside, working, leav
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const pipe = useApi<Pipeline>(`${base}/pipeline?r=${tick}`).data;
+  const asked = useApi<Pipeline>(`${base}/pipeline?r=${tick}`);
+  const pipe = asked.data;
   const status = useApi<Status>(`${base}/status?r=${tick}`).data;
   const running = pipe?.state === "running";
   const quick = running || busy || working || !!status?.checking;
@@ -35,7 +36,7 @@ export default function HarnessPipeline({ base, canWrite, outside, working, leav
     setBusy(true); setError("");
     try { await api(`${base}/${path}`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) }); } catch (e) { setError(errorText(e)); } finally { setBusy(false); setTick((n) => n + 1); }
   };
-  if (!pipe) return null;
+  if (!pipe) return asked.error ? <div className="alert bad" role="alert">{errorText(asked.error)}</div> : null;
   const results = new Map(status?.disciplines.map((x) => [`${x.language}/${x.discipline}`, x.state]) ?? []);
   const known = new Map(pipe.disciplines.map((r) => [`${r.language}/${r.discipline}`, r]));
   const rows = [...new Set([...known.keys(), ...results.keys()])];
@@ -105,7 +106,7 @@ export default function HarnessPipeline({ base, canWrite, outside, working, leav
 /** What the last run delivered of a discipline: whether it is still a draft, and what was not touched because a person changed it. */
 function Documents({ row }: { row?: Row }) {
   const { t } = useI18n();
-  if (!row?.publish) return <>{row?.detail ? <small className="muted">{row.detail.replace(/^error: /, "")}</small> : "—"}</>;
+  if (!row?.publish) return <>{row?.detail ? <details className="small"><summary>{t("har.detail")}</summary><small className="muted">{row.detail.replace(/^error: /, "")}</small></details> : "—"}</>;
   return (
     <>
       {row.document_state && <Badge tone={row.document_state === "draft" ? "warn" : "ok"}>{t(row.document_state === "draft" ? "har.pipe.draft" : "har.pipe.issuable")}</Badge>}

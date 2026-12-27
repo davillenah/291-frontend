@@ -29,7 +29,7 @@ beforeEach(() => {
     if (init?.method === "PUT") return reply(put.body, put.status);
     if (init?.method === "POST") return refuse ? reply({ detail: { errors: { pipeline: "it is running now" } } }, 409) : reply({ ok: true });
     if (url.includes("/assistant")) return reply(talk);
-    if (url.includes("/pipeline")) return reply(pipe);
+    if (url.includes("/pipeline")) return pipe ? reply(pipe) : reply({ detail: "failed" }, 500);
     if (url.includes("/status")) return reply(results);
     if (url.includes("/missing")) return reply({ total: 1, modules: { "load-schedule": 1 }, inputs: ["design-basis", "load-schedule"] });
     if (url.includes("/results/")) return reply({ module: "load-schedule", results: {}, report: "# Memoria de cargas\n\n![Plano](assets/a.svg)" });
@@ -141,6 +141,13 @@ describe("the calculations of a project", () => {
     expect(screen.getByText("a value is missing")).toBeTruthy();
     refuse = true;
     fireEvent.click(screen.getByText("Calcular y entregar todo"));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("does not hide that the state of the calculation cannot be read", async () => {
+    refuse = true;
+    pipe = null as unknown as Pipeline;
+    show();
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
