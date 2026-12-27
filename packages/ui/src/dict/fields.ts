@@ -50,7 +50,7 @@ const MODULES_ES: Record<string, string> = {
 };
 
 const DISCIPLINES_ES: Record<string, string> = {
-  "low-voltage": "Baja tensión", "medium-voltage": "Media tensión", hvac: "Climatización", lighting: "Iluminación", "earthing-lightning": "Puesta a tierra y rayos", "civil-structural": "Civil y estructuras", "fire-protection": "Protección contra incendios", telecommunications: "Telecomunicaciones",
+  "tender-specification": "Pliego", "low-voltage": "Baja tensión", "medium-voltage": "Media tensión", hvac: "Climatización", lighting: "Iluminación", "earthing-lightning": "Puesta a tierra y rayos", "civil-structural": "Civil y estructuras", "fire-protection": "Protección contra incendios", telecommunications: "Telecomunicaciones",
   "instrumentation-control": "Instrumentación y control", mechanical: "Mecánica", "piping-plumbing": "Cañerías y sanitarios", photovoltaic: "Fotovoltaica", drawing: "Planos", "3d-modeling": "Modelo 3D", "project-management": "Gestión del proyecto", procurement: "Compras",
 };
 

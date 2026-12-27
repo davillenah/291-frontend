@@ -92,12 +92,14 @@ export interface ProjectOptions {
   methodologies: { id: string; name: string; available: boolean; default: boolean }[];
   locales: string[];
   phases: string[];
+  harnesses?: string[];          // disciplines outside the catalog a project can also start with (drawings, 3D model, specification...)
 }
 export interface NewProjectBody {
   client_name: string; client_code: string; project_code: string; project_name: string; jurisdiction: string;
   methodology: string; locale: string; disciplines: string[]; phase: string; end_phase?: string; issuer?: string;
   subdisciplines?: Record<string, string[]>;
   element_types?: Record<string, Record<string, string[]>>;
+  harnesses?: string[];
   base_folder?: string;          // projects made with the harnesses: another folder of the computer (none: the projects folder)
 }
 
