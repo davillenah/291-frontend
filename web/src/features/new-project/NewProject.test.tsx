@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, NewProject } from "@epc/ui";
 
@@ -26,6 +26,7 @@ const CATALOG = [
 let clients: unknown[] = [];
 let folders: Record<string, unknown> = {};          // by the folder asked for; none: the platform does not work with the harnesses
 let harness: unknown[] = [];
+let others: string[] = [];
 let posted: { url: string; body: Record<string, unknown> }[] = [];
 
 function reply(body: unknown, status = 200) {
@@ -36,12 +37,13 @@ beforeEach(() => {
   posted = [];
   folders = {};
   harness = [];
+  others = [];
   vi.stubGlobal("fetch", vi.fn((url: string, init?: { method?: string; body?: string }) => {
     if (init?.method === "POST" || init?.method === "PUT") {
       posted.push({ url, body: JSON.parse(init.body ?? "{}") });
       return reply({ id: "FORD/P-1", client: "FORD", code: "P-1", harness }, 201);
     }
-    if (url.includes("/projects/options")) return reply(OPTIONS);
+    if (url.includes("/projects/options")) return reply({ ...OPTIONS, harnesses: others });
     if (url.includes("/projects/catalog")) return reply(CATALOG);
     if (url.includes("/data/clients")) return reply(clients);
     if (url.includes("/data/issuers")) return reply([]);
@@ -196,6 +198,19 @@ describe("New project", () => {
     expect(created).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Ir al proyecto"));
     expect(created).toHaveBeenCalled();
+  });
+
+  it("offers the disciplines that are not in the catalog, to start with them too", async () => {
+    clients = [COMPLETE];
+    others = ["drawing", "tender-specification"];
+    show();
+    await screen.findByText("FORD · Ford Argentina S.A.C.");
+    fireEvent.change(screen.getByDisplayValue("(elegir un cliente)"), { target: { value: "FORD" } });
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "P-1" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Eléctrica/ }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Además" })).getAllByRole("checkbox")[1]);
+    fireEvent.click(screen.getByText("Crear proyecto"));
+    await waitFor(() => expect(posted.find((x) => x.url.endsWith("/projects"))?.body.harnesses).toEqual(["tender-specification"]));
   });
 
   it("does not speak of folders when the platform does not work with the harnesses", async () => {
