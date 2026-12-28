@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, JSON_HEADERS, Key, Markdown, State, api, errorText, fieldName, harnessName, moduleName, useApi, useI18n } from "@epc/ui";
 import { DataPlanCard, OpenQuestions } from "./HarnessGuidance";
+import { Chat, Options, useAssistant } from "./Assistant";
+import HarnessPipeline from "./HarnessPipeline";
 import HarnessInputs from "./HarnessInputs";
 import { lastField, stoppedAt } from "./harnessForm";
 
@@ -10,10 +12,7 @@ interface FolderInView { name: string; total: number; files: { path: string; byt
 export interface HarnessOverview { single_folder: boolean; disciplines: DisciplineRow[]; available: string[]; in_view: FolderInView[] }
 interface Missing { total: number; modules: Record<string, number>; inputs?: string[] }
 interface Results { state: string; modules: { module: string; warnings: string[]; open: string[]; report: boolean; calculated: string }[]; documents: string[] }
-interface Published { written: string[]; kept: string[]; problems: string[] }
 
-const PUBLISHES = "low-voltage";          // the only harness that makes Word and Excel files today
-const fileName = (path: string) => path.split("/").pop() ?? path;
 const STATE_KEYS: Record<string, Key> = { not_calculated: "har.state.not_calculated", draft: "har.state.draft", issuable: "har.state.issuable" };
 
 /** The disciplines of the project calculated by their harnesses: what data is missing, the calculation, its results and its documents. */
@@ -26,9 +25,10 @@ export default function Harness({ client, code, sub, onSub, canWrite }: { client
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dirty = useRef(false);          // data typed and not saved: leaving it is asked first
+  const assistant = useAssistant(base.replace(/\/harness$/, ""), () => { if (!dirty.current) setRev((r) => r + 1); });
   if (!view.data) return <State loading={view.loading} error={view.error} />;
   const { disciplines, available, in_view } = view.data;
-  const current = disciplines.find((d) => d.discipline === sub) ?? disciplines[0];
+  const current = disciplines.find((d) => d.discipline === sub);          // none: the conversation
   const leave = () => { if (dirty.current && !window.confirm(t("har.confirmLeave"))) return false; dirty.current = false; return true; };
   const start = async () => {
     if (!leave()) return;
@@ -40,6 +40,7 @@ export default function Harness({ client, code, sub, onSub, canWrite }: { client
     <>
       <div className="row between">
         <div className="subtabs" role="group" aria-label={t("har.disciplines")}>
+          <button className={current ? "" : "on"} aria-pressed={!current} onClick={() => { if (current && leave()) onSub(""); }}>{t("as.title")}</button>
           {disciplines.map((d) => <button key={d.discipline} className={d === current ? "on" : ""} aria-pressed={d === current} onClick={() => { if (d !== current && leave()) onSub(d.discipline); }}>{harnessName(d.discipline, lang)}</button>)}
         </div>
         {canWrite && available.length > 0 && (
@@ -53,7 +54,14 @@ export default function Harness({ client, code, sub, onSub, canWrite }: { client
         )}
       </div>
       {error && <div className="alert bad" role="alert">{error}</div>}
-      {current ? <Discipline key={current.discipline} base={base} row={current} rev={rev} canWrite={canWrite} publishes={view.data.single_folder && current.discipline === PUBLISHES} dirty={dirty} leave={leave} onChanged={() => setRev((r) => r + 1)} />
+      <div className="desk">
+      <div className="desk-main">
+      {current ? <Discipline key={current.discipline} base={base} row={current} rev={rev} canWrite={canWrite} dirty={dirty} leave={leave} onChanged={() => setRev((r) => r + 1)} />
+        : <Chat assistant={assistant} canWrite={canWrite} />}
+      </div>
+      <aside className="desk-side">
+      <Options assistant={assistant} canWrite={canWrite} />
+      {disciplines.length > 0 ? <HarnessPipeline base={base} canWrite={canWrite} outside={!!assistant.talk?.options.external} working={assistant.busy} leave={leave} onChanged={() => { if (!dirty.current) setRev((r) => r + 1); }} />
         : <div className="state">{t("har.none")}</div>}
       <OpenQuestions key={rev} base={base} />
       {in_view.some((f) => f.total > 0) && (
@@ -68,36 +76,27 @@ export default function Harness({ client, code, sub, onSub, canWrite }: { client
           ))}
         </section>
       )}
+      </aside>
+      </div>
     </>
   );
 }
 
 type Reading = { kind: "results" | "documents"; name: string };
 
-function Discipline({ base, row, rev, canWrite, publishes, dirty, leave, onChanged }: { base: string; row: DisciplineRow; rev: number; canWrite: boolean; publishes: boolean; dirty: { current: boolean }; leave: () => boolean; onChanged: () => void }) {
+function Discipline({ base, row, rev, canWrite, dirty, leave, onChanged }: { base: string; row: DisciplineRow; rev: number; canWrite: boolean; dirty: { current: boolean }; leave: () => boolean; onChanged: () => void }) {
   const { t, lang } = useI18n();
   const url = `${base}/${encodeURIComponent(row.discipline)}`;
   const missing = useApi<Missing>(`${url}/missing?r=${rev}`);
   const results = useApi<Results>(`${url}/results?r=${rev}`);
   const [open, setOpen] = useState("");
   const [reading, setReading] = useState<Reading | null>(null);
-  const [outside, setOutside] = useState(false);
-  const [busy, setBusy] = useState<"" | "run" | "publish">("");
-  const [error, setError] = useState("");
-  const [published, setPublished] = useState<Published | null>(null);
   const counts = missing.data?.modules ?? {};
   const modules = missing.data?.inputs ?? Object.keys(counts);
-  const act = async (what: "run" | "publish", work: () => Promise<void>) => {
-    setBusy(what); setError(""); setPublished(null);
-    try { await work(); } catch (e) { setError(errorText(e)); } finally { setBusy(""); onChanged(); }
-  };
-  const run = () => { if (!leave()) return; setOpen(""); setReading(null); act("run", async () => { await api(`${url}/run`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ offline: !outside }) }); }); };
-  const publish = () => act("publish", async () => setPublished(await api<Published>(`${url}/publish`, { method: "POST" })));
   const show = (module: string) => { if (module !== open && leave()) { setReading(null); setOpen(module); } };
   const read = (x: Reading) => { if (leave()) { setOpen(""); setReading(x); } };
   const last = row.last_run;
   const stop = last && !last.ok ? stoppedAt(last.detail, modules) : null;
-  const calculated = row.state !== "not_calculated";
   return (
     <>
       <section className="card">
@@ -107,26 +106,11 @@ function Discipline({ base, row, rev, canWrite, publishes, dirty, leave, onChang
             <Badge tone={row.state === "issuable" ? "ok" : row.state === "draft" ? "warn" : undefined}>{STATE_KEYS[row.state] ? t(STATE_KEYS[row.state]) : row.state}</Badge>
             {last && <span className="muted small">{t("har.lastRun")}: {new Date(last.at).toLocaleString(lang === "es" ? "es-AR" : "en-GB")}</span>}
           </div>
-          {canWrite && (
-            <div className="row">
-              <button className="primary" disabled={!!busy} onClick={run}>{t(busy === "run" ? "har.running" : "har.run")}</button>
-              {publishes && calculated && <button disabled={!!busy} onClick={publish}>{t(busy === "publish" ? "har.publishing" : "har.publish")}</button>}
-            </div>
-          )}
         </div>
-        {canWrite && <label className="row small"><input type="checkbox" checked={outside} onChange={(e) => setOutside(e.target.checked)} />{t("har.outside")}</label>}
-        {error && <div className="alert bad" role="alert">{error}</div>}
-        {last && !last.ok && !busy && (
+        {last && !last.ok && (
           <div className="alert" role="status">
             {stop ? <>{t("har.stopped")} <b>{fieldName(lastField(stop.path), lang).name}</b> ({moduleName(stop.module, lang)}). <button onClick={() => show(stop.module)}>{t("har.fill")}</button></> : t("har.failed")}
             <details><summary>{t("har.detail")}</summary><small className="mono">{last.detail}</small></details>
-          </div>
-        )}
-        {published && (
-          <div className={"alert " + (published.problems.length ? "bad" : "ok")} role="status">
-            {t("har.published").replace("{n}", String(published.written.length))}
-            {published.kept.length > 0 && <div>{t("har.kept")}: {published.kept.map(fileName).join(", ")}</div>}
-            {published.problems.length > 0 && <div>{t("har.problems")}: {published.problems.join(" · ")}</div>}
           </div>
         )}
       </section>

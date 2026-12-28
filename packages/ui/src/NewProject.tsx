@@ -55,6 +55,7 @@ export default function NewProject({ onCreated, onCancel }: { onCreated: (p: Pro
     client_name: "", client_code: "", project_code: "", project_name: "", jurisdiction: "AR", methodology: "pm2",
     locale: "es", disciplines: [], phase: "IC", end_phase: "ASB",
   });
+  const [also, setAlso] = useState<string[]>([]);
   const [scope, setScope] = useState<Record<string, string[]>>({});
   const [kinds, setKinds] = useState<Record<string, Record<string, string[]>>>({});
   const [naming, setNaming] = useState<Record<string, string>>({});
@@ -131,7 +132,7 @@ export default function NewProject({ onCreated, onCancel }: { onCreated: (p: Pro
     try {
       const { issuer, ...rest } = f;
       const chosen = scopeFor(f.disciplines, scope, catalog.data ?? []);
-      const body = { ...rest, subdisciplines: chosen, element_types: kindsFor(kinds, chosen, catalog.data ?? []), ...(folder ? { base_folder: folder } : {}) };
+      const body = { ...rest, subdisciplines: chosen, element_types: kindsFor(kinds, chosen, catalog.data ?? []), ...(also.length ? { harnesses: also } : {}), ...(folder ? { base_folder: folder } : {}) };
       const created = await api<Project & { harness?: Started[] }>("/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (namingFieldsOf(client).length) {                                // what the client's naming asks of the project, to name its documents
         try { await api(`/projects/${f.client_code}/${f.project_code}/naming`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: naming }) }); } catch { /* it can be entered later in the team s
@@ -265,6 +266,19 @@ export default function NewProject({ onCreated, onCancel }: { onCreated: (p: Pro
                 </div>
               );
             })}
+            {!!opts.data.harnesses?.length && (
+              <div className="scope-question">
+                <strong>{t("np.alsoTitle")}</strong> <small className="muted">{t("np.alsoHelp")}</small>
+                <div className="row chips" role="group" aria-label={t("np.alsoTitle")}>
+                  {opts.data.harnesses.map((x) => (
+                    <label key={x} className={"row chip" + (also.includes(x) ? " on" : "")}>
+                      <input type="checkbox" checked={also.includes(x)} onChange={() => setAlso(also.includes(x) ? also.filter((y) => y !== x) : [...also, x])} />
+                      {harnessName(x, lang)}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
             {f.disciplines.length === 0 && <small className="muted">{t("np.scopeEmpty")}</small>}
             {f.disciplines.length > 0 && <small className="muted">{fill(t("np.scopeSummary"), { summary: summary.join(" · ") })}</small>}
           </section>
