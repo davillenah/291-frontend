@@ -199,6 +199,7 @@ button.card.stat.on { outline: 3px solid var(--accent); outline-offset: 1px; }
 .pcard { display: block; color: var(--text); text-decoration: none; border-left-width: 8px; --wash: var(--info-soft); transition: transform .08s, box-shadow .08s; }
 .pcard:hover { transform: translate(-1px, -1px); box-shadow: calc(var(--offset) + 1px) calc(var(--offset) + 1px) 0 var(--wash); }
 .pcard.on_track { border-left-color: var(--ok); --wash: var(--ok-soft); } .pcard.at_risk { border-left-color: var(--warn); --wash: var(--warn-soft); } .pcard.delayed { border-left-color: var(--bad); --wash: var(--bad-soft); }
+.pcard.waiting { border-left-color: var(--accent); --wash: var(--accent-soft); }
 .pcard.closed { opacity: .8; }
 .pcard h3 { margin: 6px 0 2px; font-size: 17px; line-height: 1.25; }
 .progress { flex: 1; height: 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--ink); overflow: hidden; min-width: 60px; }

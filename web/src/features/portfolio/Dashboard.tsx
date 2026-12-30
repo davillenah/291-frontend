@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Portfolio, PortfolioProject, useApi } from "@epc/ui";
+import { Portfolio, PortfolioProject, ProjectStateId, useApi } from "@epc/ui";
 import { Badge, HealthBadge, Page, Progress, State, phaseKey, useFmt } from "@epc/ui";
 import { Key, useI18n } from "@epc/ui";
 import TimelineView from "./TimelineView";
@@ -9,6 +9,7 @@ type View = "cards" | "table" | "timeline";
 const REFRESH_MS = 30_000;          // the others work at the same time: what they change is seen without loading the page again
 type Sort = "priority" | "due" | "progress" | "name";
 const HEALTH_ORDER: Record<string, number> = { delayed: 0, at_risk: 1, on_track: 2 };
+const STATE_ORDER: Record<string, number> = { active: 0, waiting_client: 1 };
 const DISCIPLINES = ["architecture", "electrical", "civil", "hvac", "fire", "mechanical", "instrumentation", "telecom"];
 
 export default function Dashboard() {
@@ -27,7 +28,7 @@ export default function Dashboard() {
   const [phase, setPhase] = useState("");
   const [disc, setDisc] = useState("");
   const [clientF, setClientF] = useState("");
-  const [state, setState] = useState<"" | "active" | "closed">("");
+  const [state, setState] = useState<"" | ProjectStateId>("");
   const [sort, setSort] = useState<Sort>("priority");
   const [view, setView] = useState<View>(() => (localStorage.getItem("view") as View) || "cards");
 
@@ -41,7 +42,7 @@ export default function Dashboard() {
         if (sort === "name") return a.name.localeCompare(b.name);
         if (sort === "progress") return b.progress - a.progress;
         if (sort === "due") return (a.due ?? "9999").localeCompare(b.due ?? "9999");
-        return Number(a.state !== "active") - Number(b.state !== "active") || HEALTH_ORDER[a.health] - HEALTH_ORDER[b.health] || (a.due ?? "9999").localeCompare(b.due ?? "9999");
+        return (STATE_ORDER[a.state] ?? 2) - (STATE_ORDER[b.state] ?? 2) || HEALTH_ORDER[a.health] - HEALTH_ORDER[b.health] || (a.due ?? "9999").localeCompare(b.due ?? "9999");
       });
   }, [data, q, health, phase, disc, clientF, state, sort]);
   const clients = useMemo(() => Array.from(new Set((data?.projects ?? []).map((p) => p.client))).sort((a, b) => a.localeCompare(b)), [data]);
@@ -57,6 +58,7 @@ export default function Dashboard() {
       {k && (
         <div className="grid kpis">
           <Kpi n={k.active} label={t("u.kpi.active")} onClick={() => { reset(); setState("active"); }} />
+          {!!k.waiting && <Kpi n={k.waiting} label={t("u.kpi.waiting")} active={state === "waiting_client"} onClick={() => { const on = state === "waiting_client"; reset(); setState(on ? "" : "waiting_client"); }} />}
           <Kpi n={k.on_track} label={t("u.kpi.onTrack")} tone="ok" active={health === "on_track"} onClick={() => setHealth(health === "on_track" ? "" : "on_track")} />
           <Kpi n={k.at_risk} label={t("u.kpi.atRisk")} tone="warn" active={health === "at_risk"} onClick={() => setHealth(health === "at_risk" ? "" : "at_risk")} />
           <Kpi n={k.delayed} label={t("u.kpi.delayed")} tone="bad" active={health === "delayed"} onClick={() => setHealth(health === "delayed" ? "" : "delayed")} />
@@ -75,8 +77,8 @@ export default function Dashboard() {
           options={["IC", "IB", "ID", "IE", "ASB"].map((p) => [p, t(phaseKey(p))])} />
         <Sel label={t("u.f.discipline")} value={disc} onChange={setDisc} all={t("u.f.all")}
           options={DISCIPLINES.map((d) => [d, t(("projects.disc." + d) as Key)])} />
-        <Sel label={t("u.f.state")} value={state} onChange={(v) => setState(v as "" | "active" | "closed")} all={t("u.f.all")}
-          options={[["active", t("u.f.active")], ["closed", t("u.f.closed")]]} />
+        <Sel label={t("u.f.state")} value={state} onChange={(v) => setState(v as "" | ProjectStateId)} all={t("u.f.all")}
+          options={[["active", t("u.f.active")], ["waiting_client", t("u.f.waiting")], ["closed", t("u.f.closed")]]} />
         <label className="row muted">
           {t("u.f.sort")}
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={t("u.f.sort")}>
@@ -115,8 +117,8 @@ export default function Dashboard() {
                   <tr key={p.id}>
                     <td><Link to={`/projects/${p.id}`}><b>{p.name}</b></Link><div className="muted">{p.client} · {p.code}</div></td>
                     <td>{t(phaseKey(p.phase))}</td>
-                    <td style={{ minWidth: 130 }}><div className="row"><Progress pct={p.progress} health={p.health} closed={p.state !== "active"} /><span className="mono">{p.progress}%</span></div></td>
-                    <td><HealthBadge health={p.health} closed={p.state !== "active"} /></td>
+                    <td style={{ minWidth: 130 }}><div className="row"><Progress pct={p.progress} health={p.health} state={p.state} /><span className="mono">{p.progress}%</span></div></td>
+                    <td><HealthBadge health={p.health} state={p.state} /></td>
                     <td>{fmt.date(p.due)}</td>
                     <td>{p.deliverables.delivered}/{p.deliverables.total}{p.deliverables.overdue > 0 && <> <Badge tone="bad">{p.deliverables.overdue} {t("u.card.overdue")}</Badge></>}</td>
                     <td>{p.inputs.open > 0 ? <Badge tone="accent">{p.inputs.open}</Badge> : <span className="muted">0</span>}</td>
@@ -157,25 +159,26 @@ function Sel({ label, value, onChange, options, all }: { label: string; value: s
 function ProjectCard({ p, today }: { p: PortfolioProject; today: string }) {
   const { t } = useI18n();
   const fmt = useFmt();
-  const closed = p.state !== "active";
-  const late = !closed && !!p.due && p.due < today;
+  const active = p.state === "active";
+  const late = active && !!p.due && p.due < today;
   return (
-    <Link to={`/projects/${p.id}`} className={"card pcard " + (closed ? "closed" : p.health)}>
+    <Link to={`/projects/${p.id}`} className={"card pcard " + (active ? p.health : p.state === "waiting_client" ? "waiting" : "closed")}>
       <div className="row between">
         <span className="muted">{p.client}</span>
-        <HealthBadge health={p.health} closed={closed} />
+        <HealthBadge health={p.health} state={p.state} />
       </div>
       <h3>{p.name}</h3>
       <div className="muted mono">{p.code}</div>
       <div className="row" style={{ margin: "10px 0 4px" }}>
-        <Progress pct={p.progress} health={p.health} closed={closed} />
+        <Progress pct={p.progress} health={p.health} state={p.state} />
         <b className="mono">{p.progress}%</b>
       </div>
       <div className="row between small">
         <Badge>{t(phaseKey(p.phase))}</Badge>
         <span className={late ? "err" : "muted"}>{t("u.card.due")} {fmt.date(p.due)}</span>
       </div>
-      {p.next_milestone && !closed && <div className="muted small" style={{ marginTop: 6 }}>{t("u.card.next")}: {p.next_milestone.name} · {fmt.short(p.next_milestone.date)}</div>}
+      {p.state === "waiting_client" && p.tender && <div className="muted small" style={{ marginTop: 6 }}>{t("u.state.since")} {fmt.date(p.tender.sent_on)}{p.tender.revision && ` · Rev ${p.tender.revision}`}</div>}
+      {p.next_milestone && active && <div className="muted small" style={{ marginTop: 6 }}>{t("u.card.next")}: {p.next_milestone.name} · {fmt.short(p.next_milestone.date)}</div>}
       <div className="row small" style={{ marginTop: 10 }}>
         <Badge tone={p.deliverables.delivered === p.deliverables.total && p.deliverables.total > 0 ? "ok" : undefined}>{p.deliverables.delivered}/{p.deliverables.total} {t("u.card.deliverables")}</Badge>
         {p.deliverables.overdue > 0 && <Badge tone="bad">{p.deliverables.overdue} {t("u.card.overdue")}</Badge>}
