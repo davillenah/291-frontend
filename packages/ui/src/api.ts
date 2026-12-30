@@ -119,17 +119,21 @@ export interface Me {
   can_view_as?: boolean; viewing_as?: "" | "owner" | "admin" | "member";
   organizations?: { slug: string; name: string; kind: "individual" | "company"; role: "owner" | "admin" | "member"; current: boolean }[];
 }
+/** `waiting_client`: issued for tender, the next step is of the client. */
+export type ProjectStateId = "active" | "waiting_client" | "closed";
 export interface PortfolioProject {
-  id: string; name: string; client: string; code: string; disciplines: string[]; state: string; phase: string; end_phase?: string | null; progress: number;
+  id: string; name: string; client: string; code: string; disciplines: string[]; state: ProjectStateId; phase: string; end_phase?: string | null; progress: number;
   subdisciplines?: Record<string, string[]>; element_types?: Record<string, Record<string, string[]>>;
   health: "on_track" | "at_risk" | "delayed"; manager: string; location: string; start?: string; due?: string;
   next_milestone?: { name: string; date: string; done: boolean } | null; updated?: string;
   deliverables: { total: number; delivered: number; overdue: number }; inputs: { total: number; open: number };
   milestones?: { name: string; date: string; done: boolean }[]; requirements_count?: number;
+  tender?: { sent_on: string; revision: string; note: string } | null;                  // the last emission for tender: when it was sent and what
+  last_issue?: { revision: string; date: string; documents: number } | null;            // the last revision the harnesses issued to the client
 }
 export interface Portfolio {
   today: string; projects: PortfolioProject[];
-  kpis: { total: number; active: number; closed: number; on_track: number; at_risk: number; delayed: number;
+  kpis: { total: number; active: number; waiting?: number; closed: number; on_track: number; at_risk: number; delayed: number;
           deliverables_delivered: number; deliverables_total: number; deliverables_due_soon: number; inputs_open: number };
 }
 export interface DeliverableItem {

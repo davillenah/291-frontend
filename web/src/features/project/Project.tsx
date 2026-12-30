@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Badge, DisciplineCatalog, HealthBadge, Key, Me, PortfolioProject, Progress, State, phaseKey, useApi, useFmt, useI18n } from "@epc/ui";
 import type { HarnessOverview } from "./Harness";
 import Overview from "./Overview";
+import ProjectState from "./ProjectState";
 import { ENGINEER_TABS, placeOf, Tab, TABS } from "./tabs";
 
 // Each tab is loaded when it is opened: the drawing editor and the registers do not weigh on the first view of a project.
@@ -31,7 +32,8 @@ export default function Project() {
   const tab = (TABS.includes(wanted) && has(wanted) ? wanted : "overview") as Tab;
   const sub = place.sub ?? "";
   const base = `/app/projects/${client}/${code}`;
-  const p = useApi<PortfolioProject>(base);
+  const [changed, setChanged] = useState(0);               // bump to read the project again after changing its state
+  const p = useApi<PortfolioProject>(changed ? `${base}?s=${changed}` : base);
   const [rev, setRev] = useState(0);                       // bump to reload lists after sending information
   const [bar, setBar] = useState<HTMLElement | null>(null);          // the middle of the blue bar at the top of the window, where the name of the project goes
   useEffect(() => { setBar(document.getElementById("titlebar-center")); }, []);
@@ -41,7 +43,6 @@ export default function Project() {
   if (p.error) return <div className="state err">{t("u.p.notFound")} <Link to="/">{t("u.p.back")}</Link></div>;
   if (!p.data) return <State loading />;
   const d = p.data;
-  const closed = d.state !== "active";
 
   const bench = tab === "engineering" && sub === "layout";          // the drawings are a single-page editor: a slim header and the editor takes the rest of the window
   const tabs = (                                       // the tabs share the header line with the name of the project, at the right
@@ -60,12 +61,12 @@ export default function Project() {
         <>
           <Link to="/" className="bar-back" aria-label={t("u.p.back")} title={t("u.p.back")}>←</Link>
           <b className="bar-name" title={`${d.client} · ${d.code}`}>{d.name}</b>
-          <HealthBadge health={d.health} closed={closed} />
+          <HealthBadge health={d.health} state={d.state} />
         </>, bar)}
       <div className="pbar">
         <div className="pbar-title">
           <Link to="/" className="muted" aria-label={t("u.p.back")} title={t("u.p.back")}>←</Link>
-          <div className="pbar-name"><b title={`${d.client} · ${d.code}`}>{d.name}</b><HealthBadge health={d.health} closed={closed} /></div>
+          <div className="pbar-name"><b title={`${d.client} · ${d.code}`}>{d.name}</b><HealthBadge health={d.health} state={d.state} /></div>
         </div>
         <div className="pbar-nav">{tabs}</div>
       </div>
@@ -75,20 +76,21 @@ export default function Project() {
           <div className="muted">{d.client} · <span className="mono">{d.code}</span></div>
           <h1 style={{ margin: "2px 0 6px" }}>{d.name}</h1>
           <div className="row">
-            <HealthBadge health={d.health} closed={closed} />
+            <HealthBadge health={d.health} state={d.state} />
             <Badge>{t(phaseKey(d.phase))}</Badge>{d.end_phase && d.end_phase !== d.phase && <span className="muted small"> → {t("projects.phaseEnd")}: {t(("phase.full." + d.end_phase) as Key)}</span>}
             {d.disciplines.map((x) => <Badge key={x}>{t(("projects.disc." + x) as Key)}</Badge>)}
             <ScopeLine d={d} />
           </div>
         </div>
         <div className="pmeta">
-          <div className="row"><Progress pct={d.progress} health={d.health} closed={closed} /><b className="mono">{d.progress}%</b></div>
+          <div className="row"><Progress pct={d.progress} health={d.health} state={d.state} /><b className="mono">{d.progress}%</b></div>
           <div className="muted small">{t("u.card.due")}: {fmt.date(d.due)}</div>
           {d.manager && <div className="muted small">{t("u.card.manager")}: {d.manager}</div>}
           {d.location && <div className="muted small">{t("u.p.location")}: {d.location}</div>}
         </div>
       </div>}
 
+      {tab === "overview" && <ProjectState key={`${d.state}${d.tender?.sent_on ?? ""}`} d={d} client={client} code={code} canWrite={can("workspace", "write")} onChange={() => setChanged((n) => n + 1)} />}
       {tab === "overview" && <Overview d={d} base={base} rev={rev} go={go} />}
       <Suspense fallback={null}>
       {tab === "plan" && <Management base={base} client={client} code={code} engineer={engineer} sub={sub} onSub={goSub} />}

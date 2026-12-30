@@ -15,7 +15,7 @@ export default function TimelineView({ projects, today }: { projects: PortfolioP
           <div className="gmonths" aria-hidden>{line.months.map((m) => <span key={m.left} style={{ left: `${m.left}%` }}>{m.label}</span>)}</div>
           {line.bars.map(({ project: p, left, width }) => (
             <div key={p.id}>
-              <div className="glabel"><Link to={`/projects/${p.id}`}><b>{p.name}</b></Link><span className="muted small">{fmt.date(p.start)} → {fmt.date(p.due)} · {p.progress}%</span><HealthBadge health={p.health} closed={p.state !== "active"} /></div>
+              <div className="glabel"><Link to={`/projects/${p.id}`}><b>{p.name}</b></Link><span className="muted small">{fmt.date(p.start)} → {fmt.date(p.due)} · {p.progress}%</span><HealthBadge health={p.health} state={p.state} /></div>
               <div className="gtrack">
                 <div className="gtoday" style={{ left: `${line.today}%` }} title={t("u.time.today")} />
                 <div className={"gbar" + (p.state === "active" && p.health === "delayed" ? " crit" : "")} style={{ left: `${left}%`, width: `${width}%` }}><i style={{ width: `${p.progress}%` }} /></div>

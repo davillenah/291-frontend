@@ -28,16 +28,18 @@ export const typeTone = (ty: string) => (ty === "prohibited" ? "bad" : ty === "m
 
 /* ---- end-user helpers ---- */
 export type Health = "on_track" | "at_risk" | "delayed";
-export const healthTone = (h: string, closed?: boolean) => (closed ? undefined : h === "on_track" ? "ok" : h === "at_risk" ? "warn" : "bad");
+export const healthTone = (h: string) => (h === "on_track" ? "ok" : h === "at_risk" ? "warn" : "bad");
 
-export function HealthBadge({ health, closed }: { health: string; closed?: boolean }) {
+/** How a project goes. One that waits for the client, or closed, says that instead: its dates do not depend on us. */
+export function HealthBadge({ health, state = "active" }: { health: string; state?: string }) {
   const { t } = useI18n();
-  const k = (closed ? "u.health.closed" : "u.health." + health) as Key;
-  return <Badge tone={healthTone(health, closed)}>{t(k)}</Badge>;
+  if (state === "waiting_client") return <Badge tone="accent">{t("u.health.waiting")}</Badge>;
+  if (state !== "active") return <Badge>{t("u.health.closed")}</Badge>;
+  return <Badge tone={healthTone(health)}>{t(("u.health." + health) as Key)}</Badge>;
 }
 
-export function Progress({ pct, health, closed }: { pct: number; health?: string; closed?: boolean }) {
-  const tone = closed ? "var(--muted)" : health === "delayed" ? "var(--bad)" : health === "at_risk" ? "var(--warn)" : "var(--ok)";
+export function Progress({ pct, health, state = "active" }: { pct: number; health?: string; state?: string }) {
+  const tone = state === "waiting_client" ? "var(--accent)" : state !== "active" ? "var(--muted)" : health === "delayed" ? "var(--bad)" : health === "at_risk" ? "var(--warn)" : "var(--ok)";
   return (
     <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
       <div style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: tone }} />
